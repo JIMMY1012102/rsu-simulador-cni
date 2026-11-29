@@ -173,6 +173,16 @@ class EtlService
                     ->whereIn('i.estado', ['finalizado', 'enviado_auto'])
                     ->whereNotNull('i.fecha_fin')
                     ->whereNotNull('i.puntaje_total')
+                    // La detección de caídas usa la misma regla de validez del CV:
+                    // al menos 30 respuestas contestadas; los blancos no cuentan.
+                    ->whereExists(function ($query) {
+                        $query->selectRaw('1')
+                            ->from('respuestas_estudiante as re')
+                            ->whereColumn('re.intento_id', 'i.id')
+                            ->whereIn('re.estado_respuesta', ['correcta', 'incorrecta', 'doble_marca'])
+                            ->groupBy('re.intento_id')
+                            ->havingRaw('COUNT(*) >= ?', [AnalyticsService::RESPUESTAS_MINIMAS_ESTABILIDAD]);
+                    })
                     ->select(
                         'i.id as intento_origen_id', 'i.usuario_id', 'a.id as alumno_id',
                         'i.tipo', 'i.total_preguntas', 'i.puntaje_total',
@@ -262,7 +272,9 @@ class EtlService
 
     private function carrera(object $i): ?int
     {
-        if (!$i->carrera_id || !$i->carrera_nombre) return null;
+        if (!$i->carrera_id || !$i->carrera_nombre) {
+            return null;
+        }
 
         $date = Carbon::parse($i->fecha_inicio)->toDateString();
         $attributes = [
@@ -283,33 +295,79 @@ class EtlService
             return (int) $version->id;
         }
 
-        $current = DB::table('dwh_dim_carrera')->where('carrera_origen_id', $i->carrera_id)
-            ->where('es_actual', true)->orderByDesc('vigente_desde')->first();
+        // Si el hecho histórico cae dentro de una versión pero trae otros atributos,
+        // se divide el intervalo en la fecha efectiva, sin crear periodos superpuestos.
+        if ($version) {
+            if ($date === $version->vigente_desde) {
+                DB::table('dwh_dim_carrera')->where('id', $version->id)
+                    ->update($attributes + ['updated_at' => now()]);
 
-        if ($current && $date === $current->vigente_desde) {
-            DB::table('dwh_dim_carrera')->where('id', $current->id)->update($attributes + ['updated_at' => now()]);
-            return (int) $current->id;
+                return (int) $version->id;
+            }
+
+            $previousDay = Carbon::parse($date)->subDay()->toDateString();
+            $wasCurrent = (bool) $version->es_actual && $version->vigente_hasta === null;
+
+            DB::table('dwh_dim_carrera')->where('id', $version->id)->update([
+                'vigente_hasta' => $previousDay,
+                'es_actual' => false,
+                'updated_at' => now(),
+            ]);
+
+            return DB::table('dwh_dim_carrera')->insertGetId($attributes + [
+                'carrera_origen_id' => $i->carrera_id,
+                'vigente_desde' => $date,
+                'vigente_hasta' => $version->vigente_hasta,
+                'es_actual' => $wasCurrent,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
         }
+
+        $current = DB::table('dwh_dim_carrera')
+            ->where('carrera_origen_id', $i->carrera_id)
+            ->where('es_actual', true)
+            ->orderByDesc('vigente_desde')
+            ->first();
 
         if ($current && $date > $current->vigente_desde) {
             $previousDay = Carbon::parse($date)->subDay()->toDateString();
+
             DB::table('dwh_dim_carrera')->where('id', $current->id)->update([
-                'vigente_hasta' => $previousDay, 'es_actual' => false, 'updated_at' => now(),
+                'vigente_hasta' => $previousDay,
+                'es_actual' => false,
+                'updated_at' => now(),
             ]);
-        } elseif ($current && $date <= $current->vigente_desde) {
-            // Un hecho histórico llegó después: conservarlo como versión histórica sin alterar la actual.
-            $nextDay = Carbon::parse($current->vigente_desde)->subDay()->toDateString();
+
             return DB::table('dwh_dim_carrera')->insertGetId($attributes + [
-                'carrera_origen_id' => $i->carrera_id, 'vigente_desde' => $date,
-                'vigente_hasta' => $nextDay, 'es_actual' => false,
-                'created_at' => now(), 'updated_at' => now(),
+                'carrera_origen_id' => $i->carrera_id,
+                'vigente_desde' => $date,
+                'vigente_hasta' => null,
+                'es_actual' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
             ]);
         }
 
+        // Hecho histórico recibido fuera de orden: ubicar el siguiente periodo
+        // y cerrar el nuevo intervalo el día anterior a su inicio.
+        $next = DB::table('dwh_dim_carrera')
+            ->where('carrera_origen_id', $i->carrera_id)
+            ->where('vigente_desde', '>', $date)
+            ->orderBy('vigente_desde')
+            ->first();
+
+        $endDate = $next
+            ? Carbon::parse($next->vigente_desde)->subDay()->toDateString()
+            : null;
+
         return DB::table('dwh_dim_carrera')->insertGetId($attributes + [
-            'carrera_origen_id' => $i->carrera_id, 'vigente_desde' => $date,
-            'vigente_hasta' => null, 'es_actual' => true,
-            'created_at' => now(), 'updated_at' => now(),
+            'carrera_origen_id' => $i->carrera_id,
+            'vigente_desde' => $date,
+            'vigente_hasta' => $endDate,
+            'es_actual' => $next === null,
+            'created_at' => now(),
+            'updated_at' => now(),
         ]);
     }
 

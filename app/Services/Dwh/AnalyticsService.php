@@ -7,11 +7,22 @@ use InvalidArgumentException;
 
 class AnalyticsService
 {
+    public const RESPUESTAS_MINIMAS_ESTABILIDAD = 30;
+
     public function estabilidad(int $usuarioId, ?int $seccionId = null): array
     {
         $alumno = DB::table('dwh_dim_alumno')->where('usuario_origen_id', $usuarioId)->first();
+        $base = [
+            'semaforo' => 'gris',
+            'variacion' => null,
+            'promedio' => null,
+            'simulacros' => 0,
+            'respuestas_minimas' => self::RESPUESTAS_MINIMAS_ESTABILIDAD,
+            'eventos' => collect(),
+        ];
+
         if (!$alumno) {
-            return ['semaforo' => 'gris', 'variacion' => null, 'promedio' => null, 'simulacros' => 0, 'eventos' => collect()];
+            return $base;
         }
 
         $events = DB::table('dwh_eventos_estabilidad')
@@ -19,9 +30,11 @@ class AnalyticsService
             ->orderByDesc('detectado_en')
             ->limit(10)
             ->get();
+        $base['eventos'] = $events;
 
-        // El CV solo compara simulacros con la misma escala de puntuación.
+        // El CV solo compara simulacros válidos y con exactamente la misma escala.
         $escala = DB::table('dwh_fact_intentos as f')
+            ->joinSub($participacion, 'p', fn ($join) => $join->on('p.intento_id', '=', 'f.id'))
             ->join('dwh_dim_simulacro as s', 's.id', '=', 'f.simulacro_id')
             ->where('f.alumno_id', $alumno->id)
             ->where('f.tipo', 'simulacro')
@@ -43,10 +56,11 @@ class AnalyticsService
             || $escala->puntaje_incorrecta === null
             || $escala->puntaje_blanco === null
         ) {
-            return ['semaforo' => 'gris', 'variacion' => null, 'promedio' => null, 'simulacros' => 0, 'eventos' => $events];
+            return $base;
         }
 
         $scores = DB::table('dwh_fact_intentos as f')
+            ->joinSub($participacion, 'p', fn ($join) => $join->on('p.intento_id', '=', 'f.id'))
             ->join('dwh_dim_simulacro as s', 's.id', '=', 'f.simulacro_id')
             ->where('f.alumno_id', $alumno->id)
             ->where('f.tipo', 'simulacro')
@@ -63,20 +77,17 @@ class AnalyticsService
             ->reverse()
             ->values();
 
+        $base['simulacros'] = $scores->count();
+        $base['promedio'] = $scores->isNotEmpty() ? round((float) $scores->avg(), 3) : null;
+
         if ($scores->count() < 3) {
-            return [
-                'semaforo' => 'gris',
-                'variacion' => null,
-                'promedio' => $scores->isNotEmpty() ? round((float) $scores->avg(), 3) : null,
-                'simulacros' => $scores->count(),
-                'eventos' => $events,
-            ];
+            return $base;
         }
 
         $avg = (float) $scores->avg();
         // El coeficiente de variación no es interpretable con media cero o negativa.
         if ($avg <= 0) {
-            return ['semaforo' => 'gris', 'variacion' => null, 'promedio' => round($avg, 3), 'simulacros' => $scores->count(), 'eventos' => $events];
+            return $base;
         }
 
         $std = sqrt($scores->reduce(fn ($carry, $v) => $carry + (((float) $v - $avg) ** 2), 0) / $scores->count());
@@ -84,9 +95,11 @@ class AnalyticsService
         $config = app(DwhConfiguration::class);
         $verde = $config->get('estabilidad_cv_verde');
         $amarillo = max($verde, $config->get('estabilidad_cv_amarillo'));
-        $signal = $this->clasificarSemaforo($cv, $verde, $amarillo);
 
-        return ['semaforo' => $signal, 'variacion' => round($cv, 2), 'promedio' => round($avg, 3), 'simulacros' => $scores->count(), 'eventos' => $events];
+        $base['semaforo'] = $this->clasificarSemaforo($cv, $verde, $amarillo);
+        $base['variacion'] = round($cv, 2);
+
+        return $base;
     }
 
     /**
@@ -108,13 +121,19 @@ class AnalyticsService
         return DB::table('dwh_fact_respuestas as r')
             ->join('dwh_dim_tema as t', 't.id', '=', 'r.tema_id')
             ->where('r.alumno_id', $alumnoId)
-            ->when($seccionId, fn ($q) => $q->where('r.seccion_id', $seccionId))
+            ->whereIn('r.resultado', ['correcta', 'incorrecta'])
+            ->when($seccionId !== null, fn ($q) => $q->where('r.seccion_id', $seccionId))
             ->select('t.id', 't.tema_nombre')
             ->selectRaw('COUNT(*) as respuestas')
             ->selectRaw("SUM(CASE WHEN r.resultado = 'incorrecta' THEN 1 ELSE 0 END) as fallas")
+            ->selectRaw("SUM(CASE WHEN r.resultado = 'incorrecta' THEN ABS(COALESCE(r.puntaje_obtenido, 0)) ELSE 0 END) as puntos_perdidos")
             ->selectRaw("SUM(CASE WHEN r.resultado = 'incorrecta' THEN 1 ELSE 0 END) / NULLIF(COUNT(*),0) as tasa_falla")
-            ->groupBy('t.id', 't.tema_nombre')->havingRaw('COUNT(*) >= 3')
-            ->orderByDesc('tasa_falla')->limit(20)->get();
+            ->groupBy('t.id', 't.tema_nombre')
+            ->havingRaw('COUNT(*) >= 3')
+            ->orderByDesc('puntos_perdidos')
+            ->orderByDesc('tasa_falla')
+            ->limit(20)
+            ->get();
     }
 
     /**
@@ -128,7 +147,7 @@ class AnalyticsService
         if (!$alumno) throw new InvalidArgumentException('No existe la dimensión del alumno.');
         $topics = $this->temasDebiles((int) $alumno->id);
         if ($topics->isEmpty()) throw new InvalidArgumentException('Se necesitan al menos tres respuestas por tema para optimizar un plan.');
-        $weights = $topics->map(fn ($t) => max(0.01, (float) $t->tasa_falla * log(1 + (int) $t->respuestas)))->all();
+        $weights = $topics->map(fn ($t) => max(0.01, (float) $t->tasa_falla * log(1 + (int) $t->respuestas) * (1 + log(1 + (float) $t->puntos_perdidos))))->all();
         $n = count($weights);
         $seed = crc32($usuarioId.':'.$horas.':'.now()->toDateString());
         $fitness = function (array $position) use ($weights): float {
@@ -203,7 +222,7 @@ class AnalyticsService
             'algoritmo' => 'PSO', 'es_simulado' => false, 'estado' => 'generado',
             'parametros' => json_encode([
                 'particulas' => 40, 'iteraciones' => 60,
-                'objetivo' => 'priorizar tasa de fallas y volumen',
+                'objetivo' => 'priorizar tasa de fallas, volumen y puntos perdidos',
                 'mejora_proyectada' => null,
                 'comparacion' => [
                     'linea_base_voraz_score' => round($greedyScore, 6),
@@ -228,19 +247,109 @@ class AnalyticsService
     public function calidadPreguntas(?int $minimo = null): int
     {
         $minimo = max(1, $minimo ?? app(DwhConfiguration::class)->get('calidad_min_respuestas'));
-        $rows = DB::table('dwh_fact_respuestas')->whereIn('resultado', ['correcta', 'incorrecta'])->select('pregunta_id')
-            ->selectRaw('COUNT(*) as n')
-            ->selectRaw("AVG(CASE WHEN resultado = 'incorrecta' THEN 1.0 ELSE 0.0 END) as dificultad")
-            ->groupBy('pregunta_id')->havingRaw('COUNT(*) >= ?', [$minimo])->get();
-        foreach ($rows as $r) {
-            DB::table('dwh_calidad_preguntas')->updateOrInsert(['pregunta_id' => $r->pregunta_id], [
-                'respuestas_validas' => $r->n, 'indice_dificultad' => $r->dificultad,
-                'indice_discriminacion' => null,
-                'interpretacion' => $r->dificultad >= .7 ? 'dificil' : ($r->dificultad <= .3 ? 'facil' : 'media'),
-                'calculado_en' => now(), 'updated_at' => now(), 'created_at' => now(),
+
+        // La discriminación se calcula dentro de una misma escala de simulacro;
+        // no se mezclan puntajes brutos de pruebas con reglas distintas.
+        $answers = DB::table('dwh_fact_respuestas as r')
+            ->join('dwh_fact_intentos as f', 'f.id', '=', 'r.intento_id')
+            ->join('dwh_dim_simulacro as s', 's.id', '=', 'f.simulacro_id')
+            ->whereIn('r.resultado', ['correcta', 'incorrecta'])
+            ->whereNotNull('r.puntaje_obtenido')
+            ->whereNotNull('f.puntaje')
+            ->whereNotNull('s.total_preguntas')
+            ->whereNotNull('s.puntaje_correcta')
+            ->whereNotNull('s.puntaje_incorrecta')
+            ->whereNotNull('s.puntaje_blanco')
+            ->get([
+                'r.pregunta_id',
+                'r.resultado',
+                'r.puntaje_obtenido',
+                'f.puntaje as puntaje_total',
+                's.total_preguntas',
+                's.puntaje_correcta',
+                's.puntaje_incorrecta',
+                's.puntaje_blanco',
             ]);
+
+        $porPregunta = $answers->groupBy('pregunta_id');
+        $preguntasActualizadas = [];
+
+        foreach ($porPregunta as $preguntaId => $respuestasPregunta) {
+            $porEscala = $respuestasPregunta->groupBy(fn ($item) => implode('|', [
+                (int) $item->total_preguntas,
+                number_format((float) $item->puntaje_correcta, 3, '.', ''),
+                number_format((float) $item->puntaje_incorrecta, 3, '.', ''),
+                number_format((float) $item->puntaje_blanco, 3, '.', ''),
+            ]));
+
+            // Si una pregunta aparece en varias escalas, se usa la muestra más grande.
+            $items = $porEscala->sortByDesc(fn ($grupo) => $grupo->count())->first();
+            $n = $items->count();
+
+            if ($n < $minimo) {
+                continue;
+            }
+
+            $correctas = $items->where('resultado', 'correcta');
+            $incorrectas = $items->where('resultado', 'incorrecta');
+            $p = $correctas->count() / $n;
+            $q = $incorrectas->count() / $n;
+            $dificultad = $q;
+
+            // Puntaje corregido: total del intento menos el aporte de esta pregunta.
+            $puntajesCorregidos = $items->map(fn ($item) =>
+                (float) $item->puntaje_total - (float) $item->puntaje_obtenido
+            );
+            $media = (float) $puntajesCorregidos->avg();
+            $varianza = $puntajesCorregidos->reduce(
+                fn ($suma, $valor) => $suma + (((float) $valor - $media) ** 2),
+                0
+            ) / $n;
+            $desviacion = sqrt($varianza);
+
+            $discriminacion = null;
+            if ($correctas->isNotEmpty() && $incorrectas->isNotEmpty() && $desviacion > 0) {
+                $mediaCorrectas = $correctas->avg(fn ($item) =>
+                    (float) $item->puntaje_total - (float) $item->puntaje_obtenido
+                );
+                $mediaIncorrectas = $incorrectas->avg(fn ($item) =>
+                    (float) $item->puntaje_total - (float) $item->puntaje_obtenido
+                );
+
+                $discriminacion = max(-1, min(1,
+                    (($mediaCorrectas - $mediaIncorrectas) / $desviacion) * sqrt($p * $q)
+                ));
+            }
+
+            DB::table('dwh_calidad_preguntas')->updateOrInsert(
+                ['pregunta_id' => $preguntaId],
+                [
+                    'respuestas_validas' => $n,
+                    'indice_dificultad' => round($dificultad, 4),
+                    'indice_discriminacion' => $discriminacion !== null ? round($discriminacion, 4) : null,
+                    'interpretacion' => $dificultad >= .7 ? 'dificil' : ($dificultad <= .3 ? 'facil' : 'media'),
+                    'calculado_en' => now(),
+                    'updated_at' => now(),
+                    'created_at' => now(),
+                ]
+            );
+
+            $preguntasActualizadas[] = $preguntaId;
         }
-        return $rows->count();
+
+        // No se conservan indicadores antiguos cuando una pregunta ya no cumple la muestra.
+        DB::table('dwh_calidad_preguntas')
+            ->whereNotIn('pregunta_id', $preguntasActualizadas)
+            ->update([
+                'respuestas_validas' => 0,
+                'indice_dificultad' => null,
+                'indice_discriminacion' => null,
+                'interpretacion' => 'insuficiente',
+                'calculado_en' => now(),
+                'updated_at' => now(),
+            ]);
+
+        return count($preguntasActualizadas);
     }
 
     /**
@@ -422,7 +531,7 @@ class AnalyticsService
     public function olap(string $operacion)
     {
         return match ($operacion) {
-            'drill-down' => DB::table('dwh_fact_respuestas as r')->join('dwh_dim_seccion as s','s.id','=','r.seccion_id')->join('dwh_dim_tema as t','t.id','=','r.tema_id')->select('s.seccion_nombre','t.tema_nombre')->selectRaw('COUNT(*) respuestas, SUM(r.resultado = "incorrecta") fallas')->groupBy('s.seccion_nombre','t.tema_nombre')->limit(100)->get(),
+            'drill-down' => DB::table('dwh_fact_respuestas as r')->leftJoin('dwh_dim_carrera as c','c.id','=','r.carrera_id')->leftJoin('dwh_dim_seccion as s','s.id','=','r.seccion_id')->join('dwh_dim_tema as t','t.id','=','r.tema_id')->whereIn('r.resultado',['correcta','incorrecta'])->select('c.carrera_nombre','s.seccion_nombre','t.tema_nombre')->selectRaw('COUNT(*) respuestas, SUM(r.resultado = "incorrecta") fallas, SUM(CASE WHEN r.resultado = "incorrecta" AND r.puntaje_obtenido < 0 THEN ABS(r.puntaje_obtenido) ELSE 0 END) puntos_perdidos')->groupBy('c.carrera_nombre','s.seccion_nombre','t.tema_nombre')->orderBy('c.carrera_nombre')->orderBy('s.seccion_nombre')->orderBy('t.tema_nombre')->limit(500)->get(),
             'roll-up' => DB::table('dwh_fact_intentos as f')->join('dwh_dim_fecha as d','d.id','=','f.fecha_id')->select('d.anio','d.mes')->selectRaw('COUNT(*) intentos, AVG(f.puntaje) promedio')->groupBy('d.anio','d.mes')->orderBy('d.anio')->orderBy('d.mes')->get(),
             'slice' => DB::table('dwh_fact_intentos as f')->join('dwh_dim_fecha as d','d.id','=','f.fecha_id')->where('d.anio', now()->year)->select('d.fecha')->selectRaw('COUNT(*) intentos, AVG(f.puntaje) promedio')->groupBy('d.fecha')->get(),
             'dice' => DB::table('dwh_fact_respuestas as r')->join('dwh_dim_tema as t','t.id','=','r.tema_id')->join('dwh_dim_seccion as s','s.id','=','r.seccion_id')->select('s.seccion_nombre','t.tema_nombre')->selectRaw('COUNT(*) respuestas')->groupBy('s.seccion_nombre','t.tema_nombre')->havingRaw('COUNT(*) >= 2')->limit(100)->get(),
