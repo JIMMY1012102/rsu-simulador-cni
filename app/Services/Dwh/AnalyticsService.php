@@ -10,18 +10,68 @@ class AnalyticsService
     public function estabilidad(int $usuarioId): array
     {
         $alumno = DB::table('dwh_dim_alumno')->where('usuario_origen_id', $usuarioId)->first();
-        if (!$alumno) return ['semaforo' => 'gris', 'variacion' => null, 'simulacros' => 0, 'eventos' => collect()];
-        $scores = DB::table('dwh_fact_intentos')->where('alumno_id', $alumno->id)
-            ->whereNotNull('puntaje')->orderByDesc('fecha_fin')->limit(10)->pluck('puntaje')->reverse()->values();
-        if ($scores->count() < 3) return ['semaforo' => 'gris', 'variacion' => null, 'simulacros' => $scores->count(), 'eventos' => collect()];
+        if (!$alumno) {
+            return ['semaforo' => 'gris', 'variacion' => null, 'simulacros' => 0, 'eventos' => collect()];
+        }
+
+        $events = DB::table('dwh_eventos_estabilidad')
+            ->where('alumno_id', $alumno->id)
+            ->orderByDesc('detectado_en')
+            ->limit(10)
+            ->get();
+
+        // El CV solo compara simulacros con la misma escala de puntuación.
+        $escala = DB::table('dwh_fact_intentos as f')
+            ->join('dwh_dim_simulacro as s', 's.id', '=', 'f.simulacro_id')
+            ->where('f.alumno_id', $alumno->id)
+            ->where('f.tipo', 'simulacro')
+            ->whereNotNull('f.puntaje')
+            ->orderByDesc('f.fecha_fin')
+            ->orderByDesc('f.id')
+            ->first([
+                's.total_preguntas',
+                's.puntaje_correcta',
+                's.puntaje_incorrecta',
+                's.puntaje_blanco',
+            ]);
+
+        if (!$escala) {
+            return ['semaforo' => 'gris', 'variacion' => null, 'simulacros' => 0, 'eventos' => $events];
+        }
+
+        $scores = DB::table('dwh_fact_intentos as f')
+            ->join('dwh_dim_simulacro as s', 's.id', '=', 'f.simulacro_id')
+            ->where('f.alumno_id', $alumno->id)
+            ->where('f.tipo', 'simulacro')
+            ->whereNotNull('f.puntaje')
+            ->where('s.total_preguntas', $escala->total_preguntas)
+            ->where('s.puntaje_correcta', $escala->puntaje_correcta)
+            ->where('s.puntaje_incorrecta', $escala->puntaje_incorrecta)
+            ->where('s.puntaje_blanco', $escala->puntaje_blanco)
+            ->orderByDesc('f.fecha_fin')
+            ->orderByDesc('f.id')
+            ->limit(10)
+            ->pluck('f.puntaje')
+            ->reverse()
+            ->values();
+
+        if ($scores->count() < 3) {
+            return ['semaforo' => 'gris', 'variacion' => null, 'simulacros' => $scores->count(), 'eventos' => $events];
+        }
+
         $avg = (float) $scores->avg();
-        $std = sqrt($scores->reduce(fn ($carry, $v) => $carry + (((float) $v - $avg) ** 2), 0) / max(1, $scores->count()));
-        $cv = $avg == 0.0 ? 0.0 : ($std / abs($avg)) * 100;
+        // El coeficiente de variación no es interpretable con media cero o negativa.
+        if ($avg <= 0) {
+            return ['semaforo' => 'gris', 'variacion' => null, 'simulacros' => $scores->count(), 'eventos' => $events];
+        }
+
+        $std = sqrt($scores->reduce(fn ($carry, $v) => $carry + (((float) $v - $avg) ** 2), 0) / $scores->count());
+        $cv = ($std / abs($avg)) * 100;
         $config = app(DwhConfiguration::class);
         $verde = $config->get('estabilidad_cv_verde');
         $amarillo = max($verde, $config->get('estabilidad_cv_amarillo'));
         $signal = $cv < $verde ? 'verde' : ($cv <= $amarillo ? 'amarillo' : 'rojo');
-        $events = DB::table('dwh_eventos_estabilidad')->where('alumno_id', $alumno->id)->orderByDesc('detectado_en')->limit(10)->get();
+
         return ['semaforo' => $signal, 'variacion' => round($cv, 2), 'simulacros' => $scores->count(), 'eventos' => $events];
     }
 
@@ -180,7 +230,14 @@ class AnalyticsService
             ['dwh_fact_respuestas', 'pregunta_sin_dimension', DB::table('dwh_fact_respuestas as f')->whereNotExists(fn ($q) => $q->selectRaw('1')->from('dwh_dim_pregunta as p')->whereColumn('p.id', 'f.pregunta_id'))->count()],
             ['dwh_fact_respuestas', 'intento_sin_hecho', DB::table('dwh_fact_respuestas as f')->whereNotExists(fn ($q) => $q->selectRaw('1')->from('dwh_fact_intentos as i')->whereColumn('i.id', 'f.intento_id'))->count()],
             ['dwh_fact_respuestas', 'resultado_no_reconocido', DB::table('dwh_fact_respuestas')->whereNotNull('resultado')->whereNotIn('resultado', ['correcta', 'incorrecta', 'en_blanco', 'doble_marca'])->count()],
-            ['dwh_fact_respuestas', 'puntaje_negativo_estado_incompatible', DB::table('dwh_fact_respuestas')->where('puntaje_obtenido', '<', 0)->where(fn ($q) => $q->whereNull('resultado')->orWhere('resultado', '<>', 'incorrecta'))->count()],
+            ['dwh_fact_respuestas', 'puntaje_estado_incompatible', DB::table('dwh_fact_respuestas')->where(function ($q) {
+                $q->whereNull('resultado')
+                    ->orWhereNull('puntaje_obtenido')
+                    ->orWhere(fn ($q) => $q->where('resultado', 'correcta')->where('puntaje_obtenido', '<=', 0))
+                    ->orWhere(fn ($q) => $q->where('resultado', 'incorrecta')->where('puntaje_obtenido', '>', 0))
+                    ->orWhere(fn ($q) => $q->where('resultado', 'en_blanco')->where('puntaje_obtenido', '<', 0))
+                    ->orWhere(fn ($q) => $q->where('resultado', 'doble_marca')->where('puntaje_obtenido', '<', 0));
+            })->count()],
         ];
         foreach ($checks as [$table, $rule, $count]) {
             if ($persistir) DB::table('dwh_reportes_calidad')->insert([
