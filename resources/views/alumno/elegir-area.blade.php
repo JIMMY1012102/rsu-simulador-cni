@@ -55,6 +55,12 @@
         <p class="selector-page__subtitulo">Selecciona una opción para personalizar tu panel de estudio</p>
     </div>
 
+    @if ($errors->has('area_id') || $errors->has('carrera_id'))
+        <p class="selector-page__error" role="alert">
+            {{ $errors->first('area_id') ?: $errors->first('carrera_id') }}
+        </p>
+    @endif
+
     <div class="selector-page__grid areas-grid" role="group" aria-label="Cinco áreas de postulación">
         @forelse ($areasOrdenadas as $area)
             @php
@@ -135,10 +141,6 @@
                             <option value="{{ $carrera->id }}">{{ $carrera->nombre }}</option>
                         @endforeach
                     </select>
-                    @error('carrera_id')
-                        <span class="area-opcion__error" role="alert">{{ $message }}</span>
-                    @enderror
-
                     <button class="area-opcion__seleccionar" type="submit"
                             aria-label="Guardar {{ $area->nombre }} y la carrera seleccionada">
                         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
