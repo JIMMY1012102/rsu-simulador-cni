@@ -37,3 +37,6 @@
 .dwh-empty{padding:20px;text-align:center;color:#8090a4;background:#f8fafd;border:1px dashed #d8e2ee;border-radius:10px}
 @media(max-width:1050px){.dwh-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){.dwh-page-heading{display:block}.dwh-stat-grid,.dwh-grid,.dwh-form-grid{grid-template-columns:1fr}.dwh-panel{padding:17px}.dwh-stat{padding:16px}}
+
+.dwh-checkbox{display:flex;align-items:center;gap:9px;margin-top:16px;color:#34516f;font-size:14px;font-weight:650}
+.dwh-checkbox input{width:17px;height:17px}
