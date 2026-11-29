@@ -14,6 +14,7 @@ class DwhAnalyticsRoutesTest extends TestCase
             'dwh.alumno.plan',
             'dwh.docente',
             'dwh.admin',
+            'dwh.admin.configuracion',
             'dwh.olap',
         ];
 
