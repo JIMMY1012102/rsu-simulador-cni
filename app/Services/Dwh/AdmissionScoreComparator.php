@@ -1,6 +1,6 @@
 <?php
 
-namespace App\\Services\\Dwh;
+namespace App\Services\Dwh;
 
 /**
  * Clasifica un puntaje del simulador frente al rango histórico de admisión.
