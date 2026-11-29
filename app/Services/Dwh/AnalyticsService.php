@@ -248,26 +248,44 @@ class AnalyticsService
     {
         $minimo = max(1, $minimo ?? app(DwhConfiguration::class)->get('calidad_min_respuestas'));
 
-        // El índice de discriminación es una correlación punto-biserial:
-        // respuesta correcta (1) / incorrecta (0) contra el puntaje del intento
-        // excluyendo el puntaje de la propia pregunta (corrección parte-todo).
+        // La discriminación se calcula dentro de una misma escala de simulacro;
+        // no se mezclan puntajes brutos de pruebas con reglas distintas.
         $answers = DB::table('dwh_fact_respuestas as r')
             ->join('dwh_fact_intentos as f', 'f.id', '=', 'r.intento_id')
+            ->join('dwh_dim_simulacro as s', 's.id', '=', 'f.simulacro_id')
             ->whereIn('r.resultado', ['correcta', 'incorrecta'])
             ->whereNotNull('r.puntaje_obtenido')
             ->whereNotNull('f.puntaje')
+            ->whereNotNull('s.total_preguntas')
+            ->whereNotNull('s.puntaje_correcta')
+            ->whereNotNull('s.puntaje_incorrecta')
+            ->whereNotNull('s.puntaje_blanco')
             ->get([
                 'r.pregunta_id',
                 'r.resultado',
                 'r.puntaje_obtenido',
                 'f.puntaje as puntaje_total',
+                's.total_preguntas',
+                's.puntaje_correcta',
+                's.puntaje_incorrecta',
+                's.puntaje_blanco',
             ]);
 
-        $groups = $answers->groupBy('pregunta_id');
-        $actualizadas = 0;
+        $porPregunta = $answers->groupBy('pregunta_id');
+        $preguntasActualizadas = [];
 
-        foreach ($groups as $preguntaId => $items) {
+        foreach ($porPregunta as $preguntaId => $respuestasPregunta) {
+            $porEscala = $respuestasPregunta->groupBy(fn ($item) => implode('|', [
+                (int) $item->total_preguntas,
+                number_format((float) $item->puntaje_correcta, 3, '.', ''),
+                number_format((float) $item->puntaje_incorrecta, 3, '.', ''),
+                number_format((float) $item->puntaje_blanco, 3, '.', ''),
+            ]));
+
+            // Si una pregunta aparece en varias escalas, se usa la muestra más grande.
+            $items = $porEscala->sortByDesc(fn ($grupo) => $grupo->count())->first();
             $n = $items->count();
+
             if ($n < $minimo) {
                 continue;
             }
@@ -278,26 +296,28 @@ class AnalyticsService
             $q = $incorrectas->count() / $n;
             $dificultad = $q;
 
-            $correctedScores = $items->map(fn ($item) =>
+            // Puntaje corregido: total del intento menos el aporte de esta pregunta.
+            $puntajesCorregidos = $items->map(fn ($item) =>
                 (float) $item->puntaje_total - (float) $item->puntaje_obtenido
             );
-            $mean = (float) $correctedScores->avg();
-            $variance = $correctedScores->reduce(
-                fn ($sum, $value) => $sum + (((float) $value - $mean) ** 2),
+            $media = (float) $puntajesCorregidos->avg();
+            $varianza = $puntajesCorregidos->reduce(
+                fn ($suma, $valor) => $suma + (((float) $valor - $media) ** 2),
                 0
             ) / $n;
-            $std = sqrt($variance);
+            $desviacion = sqrt($varianza);
 
             $discriminacion = null;
-            if ($correctas->isNotEmpty() && $incorrectas->isNotEmpty() && $std > 0) {
-                $meanCorrectas = $correctas->avg(fn ($item) =>
+            if ($correctas->isNotEmpty() && $incorrectas->isNotEmpty() && $desviacion > 0) {
+                $mediaCorrectas = $correctas->avg(fn ($item) =>
                     (float) $item->puntaje_total - (float) $item->puntaje_obtenido
                 );
-                $meanIncorrectas = $incorrectas->avg(fn ($item) =>
+                $mediaIncorrectas = $incorrectas->avg(fn ($item) =>
                     (float) $item->puntaje_total - (float) $item->puntaje_obtenido
                 );
+
                 $discriminacion = max(-1, min(1,
-                    (($meanCorrectas - $meanIncorrectas) / $std) * sqrt($p * $q)
+                    (($mediaCorrectas - $mediaIncorrectas) / $desviacion) * sqrt($p * $q)
                 ));
             }
 
@@ -313,12 +333,13 @@ class AnalyticsService
                     'created_at' => now(),
                 ]
             );
-            $actualizadas++;
+
+            $preguntasActualizadas[] = $preguntaId;
         }
 
-        // Las preguntas que dejaron de cumplir el mínimo no conservan indicadores antiguos.
+        // No se conservan indicadores antiguos cuando una pregunta ya no cumple la muestra.
         DB::table('dwh_calidad_preguntas')
-            ->whereNotIn('pregunta_id', $groups->filter(fn ($items) => $items->count() >= $minimo)->keys()->all())
+            ->whereNotIn('pregunta_id', $preguntasActualizadas)
             ->update([
                 'respuestas_validas' => 0,
                 'indice_dificultad' => null,
@@ -328,7 +349,7 @@ class AnalyticsService
                 'updated_at' => now(),
             ]);
 
-        return $actualizadas;
+        return count($preguntasActualizadas);
     }
 
     /**
