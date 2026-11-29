@@ -63,7 +63,7 @@ class DwhAnalyticsController extends Controller
         return view('dwh.docente', compact('user','alumnos','calor','calidad'));
     }
 
-    public function administrador(AnalyticsService $analytics)
+    public function administrador(AnalyticsService $analytics, DwhConfiguration $configuration)
     {
         $user = Auth::user();
         abort_unless($user && $user->rol === 'admin' && $user->activo, 403);
@@ -73,8 +73,32 @@ class DwhAnalyticsController extends Controller
         $planes = DB::table('dwh_planes_estudio')->count();
         $mejoras = DB::table('dwh_fact_intentos as f')->selectRaw('COUNT(DISTINCT f.alumno_id) total')
             ->whereExists(function ($q) { $q->selectRaw('1')->from('dwh_fact_intentos as old')->whereColumn('old.alumno_id','f.alumno_id')->whereColumn('old.fecha_fin','<','f.fecha_fin')->whereColumn('old.puntaje','<','f.puntaje'); })->value('total');
+        $config = $configuration->all();
         $this->auditar($user, '/analitica/admin');
-        return view('dwh.admin', compact('user','calidad','etl','auditoria','planes','mejoras'));
+        return view('dwh.admin', compact('user','calidad','etl','auditoria','planes','mejoras','config'));
+    }
+
+
+    public function guardarConfiguracion(Request $request, DwhConfiguration $configuration)
+    {
+        $user = Auth::user();
+        abort_unless($user && $user->rol === 'admin' && $user->activo, 403);
+
+        $data = $request->validate([
+            'calidad_min_respuestas' => ['required', 'integer', 'in:10,20,30,50'],
+            'estabilidad_cv_verde' => ['required', 'integer', 'in:5,10,15'],
+            'estabilidad_cv_amarillo' => ['required', 'integer', 'in:15,20,25,30'],
+            'caida_brusca_pct' => ['required', 'integer', 'in:10,15,20,25,30'],
+        ]);
+
+        if ((int) $data['estabilidad_cv_amarillo'] < (int) $data['estabilidad_cv_verde']) {
+            return back()->withErrors(['estabilidad_cv_amarillo' => 'El umbral amarillo debe ser igual o mayor que el verde.'])->withInput();
+        }
+
+        $configuration->save($data, (int) $user->id);
+        $this->auditar($user, '/analitica/admin/configuracion');
+
+        return redirect()->route('dwh.admin')->with('status', 'Configuración analítica guardada correctamente.');
     }
 
     public function olap(string $operacion, AnalyticsService $analytics)
