@@ -28,7 +28,7 @@ class DwhDashboardController extends Controller
             $base->where('f.seccion_id', $seccionId ?? -1);
         }
 
-        $respuestasBase = DB::table('dwh_fact_respuestas as r');
+        $respuestasBase = DB::table('dwh_fact_respuestas as r')->whereIn('r.resultado', ['correcta', 'incorrecta', 'doble_marca']);
         if ($user->rol === 'estudiante') {
             $respuestasBase->where('r.alumno_id', $alumnoId ?? -1);
         } elseif ($user->rol === 'docente') {
