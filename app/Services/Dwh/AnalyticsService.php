@@ -117,7 +117,7 @@ class AnalyticsService
 
     public function calidadPreguntas(int $minimo = 20): int
     {
-        $rows = DB::table('dwh_fact_respuestas')->select('pregunta_id')
+        $rows = DB::table('dwh_fact_respuestas')->whereIn('resultado', ['correcta', 'incorrecta'])->select('pregunta_id')
             ->selectRaw('COUNT(*) as n')
             ->selectRaw("AVG(CASE WHEN resultado = 'incorrecta' THEN 1.0 ELSE 0.0 END) as dificultad")
             ->groupBy('pregunta_id')->havingRaw('COUNT(*) >= ?', [$minimo])->get();
