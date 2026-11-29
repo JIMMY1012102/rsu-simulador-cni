@@ -12,7 +12,12 @@ class DwhQualityCommand extends Command
 
     public function handle(AnalyticsService $analytics): int
     {
-        $this->info('Preguntas evaluadas: '.$analytics->calidadPreguntas((int) $this->option('min-respuestas')));
+        $minimo = max(1, (int) $this->option('min-respuestas'));
+        $evaluadas = $analytics->calidadPreguntas($minimo);
+        $this->info("Preguntas evaluadas: {$evaluadas} (mínimo de respuestas válidas por pregunta: {$minimo})");
+        if ($evaluadas === 0) {
+            $this->warn('No hay preguntas con suficiente muestra para estimar dificultad. No se generan indicadores con muestras insuficientes.');
+        }
         foreach ($analytics->reporteCalidad() as $row) {
             $this->line($row['tabla'].' · '.$row['regla'].': '.$row['afectados']);
         }
