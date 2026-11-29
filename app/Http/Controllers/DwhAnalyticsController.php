@@ -156,8 +156,9 @@ class DwhAnalyticsController extends Controller
         $config = $configuration->all();
         $carreras = DB::table('dwh_dim_carrera')->where('es_actual', true)->orderBy('carrera_nombre')->get(['carrera_origen_id', 'carrera_nombre']);
         $puntajesIngreso = DB::table('dwh_config_puntajes_ingreso')->where('activo', true)->orderBy('carrera_nombre')->get();
+        $similitudes = DB::table('dwh_alertas_similitud')->orderByDesc('detectado_en')->limit(50)->get();
         $this->auditar($user, '/analitica/admin');
-        return view('dwh.admin', compact('user','calidad','etl','auditoria','planes','mejoras','config','carreras','puntajesIngreso'));
+        return view('dwh.admin', compact('user','calidad','etl','auditoria','planes','mejoras','config','carreras','puntajesIngreso','similitudes'));
     }
 
 
