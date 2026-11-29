@@ -270,7 +270,14 @@ class AnalyticsService
                     's.puntaje_blanco',
                 ]);
 
-            if (!$anterior) {
+            if (
+                !$anterior
+                || $anterior->total_preguntas === null
+                || $anterior->puntaje_correcta === null
+                || $anterior->puntaje_incorrecta === null
+                || $anterior->puntaje_blanco === null
+            ) {
+                // Una escala incompleta no permite afirmar que dos puntajes sean comparables.
                 continue;
             }
 
