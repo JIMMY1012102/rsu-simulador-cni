@@ -150,6 +150,9 @@ class DwhAnalyticsController extends Controller
         abort_unless($user && $user->rol === 'admin' && $user->activo, 403);
         $calidad = $analytics->reporteCalidad(false);
         $etl = DB::table('dwh_etl_runs')->orderByDesc('id')->limit(10)->get();
+        $etlErrores = DB::table('dwh_etl_errors')->orderByDesc('id')->limit(20)->get();
+        $linaje = DB::table('dwh_linaje')->orderByDesc('id')->limit(20)->get();
+        $benchmark = DB::table('dwh_benchmark_consultas')->orderByDesc('medido_en')->limit(20)->get();
         $auditoria = DB::table('dwh_auditoria')->orderByDesc('consultado_en')->limit(50)->get();
         $planes = DB::table('dwh_planes_estudio')->count();
         $mejoras = $analytics->alumnosConMejoraObservada();
@@ -158,7 +161,7 @@ class DwhAnalyticsController extends Controller
         $puntajesIngreso = DB::table('dwh_config_puntajes_ingreso')->where('activo', true)->orderBy('carrera_nombre')->get();
         $similitudes = DB::table('dwh_alertas_similitud')->orderByDesc('detectado_en')->limit(50)->get();
         $this->auditar($user, '/analitica/admin');
-        return view('dwh.admin', compact('user','calidad','etl','auditoria','planes','mejoras','config','carreras','puntajesIngreso','similitudes'));
+        return view('dwh.admin', compact('user','calidad','etl','etlErrores','linaje','benchmark','auditoria','planes','mejoras','config','carreras','puntajesIngreso','similitudes'));
     }
 
 
