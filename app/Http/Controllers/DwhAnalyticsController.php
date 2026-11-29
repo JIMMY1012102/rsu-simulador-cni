@@ -104,7 +104,7 @@ class DwhAnalyticsController extends Controller
             ->get()
             ->map(function ($a) use ($analytics, $seccion) {
                 // Reutiliza la misma escala, CV y umbrales del semáforo del alumno.
-                $estabilidad = $analytics->estabilidad((int) $a->usuario_origen_id);
+                $estabilidad = $analytics->estabilidad((int) $a->usuario_origen_id, $seccion);
                 $a->simulacros = $estabilidad['simulacros'];
                 $a->promedio = $estabilidad['promedio'];
                 $a->variacion = $estabilidad['variacion'];
