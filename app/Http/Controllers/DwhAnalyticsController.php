@@ -92,8 +92,10 @@ class DwhAnalyticsController extends Controller
                     ->whereRaw('posterior.puntaje > (SELECT previo.puntaje FROM dwh_fact_intentos previo WHERE previo.alumno_id = p.alumno_id AND previo.fecha_fin <= p.generado_en ORDER BY previo.fecha_fin DESC LIMIT 1)');
             })->distinct()->count('p.alumno_id');
         $config = $configuration->all();
+        $carreras = DB::table('dwh_dim_carrera')->where('es_actual', true)->orderBy('carrera_nombre')->get(['carrera_origen_id', 'carrera_nombre']);
+        $puntajesIngreso = DB::table('dwh_config_puntajes_ingreso')->where('activo', true)->orderBy('carrera_nombre')->get();
         $this->auditar($user, '/analitica/admin');
-        return view('dwh.admin', compact('user','calidad','etl','auditoria','planes','mejoras','config'));
+        return view('dwh.admin', compact('user','calidad','etl','auditoria','planes','mejoras','config','carreras','puntajesIngreso'));
     }
 
 
@@ -117,6 +119,43 @@ class DwhAnalyticsController extends Controller
         $this->auditar($user, '/analitica/admin/configuracion');
 
         return redirect()->route('dwh.admin')->with('status', 'Configuración analítica guardada correctamente.');
+    }
+
+
+    public function guardarPuntajeIngreso(Request $request)
+    {
+        $user = Auth::user();
+        abort_unless($user && $user->rol === 'admin' && $user->activo, 403);
+
+        $data = $request->validate([
+            'carrera_origen_id' => ['required', 'integer', 'exists:dwh_dim_carrera,carrera_origen_id'],
+            'puntaje_referencial' => ['required', 'numeric', 'min:0', 'max:100000'],
+            'fuente' => ['required', 'string', 'max:255'],
+            'vigente_desde' => ['nullable', 'date'],
+            'vigente_hasta' => ['nullable', 'date', 'after_or_equal:vigente_desde'],
+            'es_simulado' => ['nullable', 'boolean'],
+        ]);
+
+        $carrera = DB::table('dwh_dim_carrera')->where('carrera_origen_id', $data['carrera_origen_id'])
+            ->where('es_actual', true)->first();
+        abort_unless($carrera, 422, 'La carrera seleccionada no tiene una versión actual en el DWH.');
+
+        DB::table('dwh_config_puntajes_ingreso')->updateOrInsert(
+            ['carrera_origen_id' => $data['carrera_origen_id'], 'activo' => true],
+            [
+                'carrera_nombre' => $carrera->carrera_nombre,
+                'puntaje_referencial' => $data['puntaje_referencial'],
+                'fuente' => $data['fuente'],
+                'vigente_desde' => $data['vigente_desde'] ?? null,
+                'vigente_hasta' => $data['vigente_hasta'] ?? null,
+                'es_simulado' => $request->boolean('es_simulado'),
+                'updated_at' => now(),
+                'created_at' => now(),
+            ]
+        );
+
+        $this->auditar($user, '/analitica/admin/puntajes-ingreso');
+        return redirect()->route('dwh.admin')->with('status', 'Puntaje referencial guardado. La etiqueta SIMULADO se conserva cuando corresponde.');
     }
 
     public function olap(string $operacion, AnalyticsService $analytics)
