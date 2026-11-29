@@ -146,14 +146,14 @@ Route::get('/analitica', \App\Http\Controllers\DwhDashboardController::class)
 // Dashboards analíticos específicos por rol: acceso de mínimo privilegio.
 Route::middleware(['auth:web', \\App\\Http\\Middleware\\EnsureActiveUser::class])->group(function () {
     Route::get('/analitica/alumno', [\\App\\Http\\Controllers\\DwhAnalyticsController::class, 'alumno'])
-        ->middleware('can:dwh-student')->name('dwh.alumno');
+        ->name('dwh.alumno');
     Route::post('/analitica/alumno/plan', [\\App\\Http\\Controllers\\DwhAnalyticsController::class, 'generarPlan'])
-        ->middleware('can:dwh-student', 'throttle:10,1')->name('dwh.alumno.plan');
+        ->middleware('throttle:10,1')->name('dwh.alumno.plan');
     Route::get('/analitica/docente', [\\App\\Http\\Controllers\\DwhAnalyticsController::class, 'docente'])
-        ->middleware('can:dwh-teacher')->name('dwh.docente');
+        ->name('dwh.docente');
     Route::get('/analitica/admin', [\\App\\Http\\Controllers\\DwhAnalyticsController::class, 'administrador'])
-        ->middleware('can:dwh-admin')->name('dwh.admin');
+        ->name('dwh.admin');
     Route::get('/analitica/olap/{operacion}', [\\App\\Http\\Controllers\\DwhAnalyticsController::class, 'olap'])
         ->whereIn('operacion', ['drill-down', 'roll-up', 'slice', 'dice', 'pivot'])
-        ->middleware('can:dwh-admin')->name('dwh.olap');
+        ->name('dwh.olap');
 });
