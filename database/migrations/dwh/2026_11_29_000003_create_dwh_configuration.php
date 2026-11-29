@@ -1,9 +1,9 @@
 <?php
 
-use Illuminate\\Database\\Migrations\\Migration;
-use Illuminate\\Database\\Schema\\Blueprint;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Schema;
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration {
     public function up(): void
@@ -23,7 +23,7 @@ return new class extends Migration {
             ['clave' => 'calidad_min_respuestas', 'valor' => '20', 'categoria' => 'calidad', 'descripcion' => 'Mínimo de respuestas correctas o incorrectas por pregunta.', 'created_at' => $now, 'updated_at' => $now],
             ['clave' => 'estabilidad_cv_verde', 'valor' => '10', 'categoria' => 'estabilidad', 'descripcion' => 'Variación porcentual máxima para semáforo verde.', 'created_at' => $now, 'updated_at' => $now],
             ['clave' => 'estabilidad_cv_amarillo', 'valor' => '20', 'categoria' => 'estabilidad', 'descripcion' => 'Variación porcentual máxima para semáforo amarillo.', 'created_at' => $now, 'updated_at' => $now],
-            ['clave' => 'caida_br brusca_pct', 'valor' => '20', 'categoria' => 'eventos', 'descripcion' => 'Caída porcentual mínima para registrar evento de estabilidad.', 'created_at' => $now, 'updated_at' => $now],
+            ['clave' => 'caida_brusca_pct', 'valor' => '20', 'categoria' => 'eventos', 'descripcion' => 'Caída porcentual mínima para registrar evento de estabilidad.', 'created_at' => $now, 'updated_at' => $now],
         ]);
     }
 
