@@ -92,8 +92,9 @@ class EtlService
                     $previous = DB::table('dwh_fact_intentos')->where('alumno_id', $alumnoId)
                         ->where('id', '<>', $factIntentoId)->whereNotNull('puntaje')
                         ->where('fecha_fin', '<', $i->fecha_fin)->orderByDesc('fecha_fin')->first();
+                    $caidaMinima = app(DwhConfiguration::class)->get('caida_brusca_pct');
                     if ($previous && (float) $previous->puntaje > 0
-                        && (float) $i->puntaje_total <= (float) $previous->puntaje * 0.80) {
+                        && (float) $i->puntaje_total <= (float) $previous->puntaje * (1 - ($caidaMinima / 100))) {
                         $variation = (((float) $i->puntaje_total - (float) $previous->puntaje) / abs((float) $previous->puntaje)) * 100;
                         DB::table('dwh_eventos_estabilidad')->insert([
                             'alumno_id' => $alumnoId, 'intento_origen_id' => $i->id,
