@@ -44,6 +44,7 @@ class DwhPlanImprovementMetricTest extends TestCase
         DB::table('dwh_dim_simulacro')->insert([
             ['id' => 1, 'total_preguntas' => 100, 'puntaje_correcta' => 20, 'puntaje_incorrecta' => -1.125, 'puntaje_blanco' => 0],
             ['id' => 2, 'total_preguntas' => 50, 'puntaje_correcta' => 2, 'puntaje_incorrecta' => -0.5, 'puntaje_blanco' => 0],
+            ['id' => 3, 'total_preguntas' => null, 'puntaje_correcta' => null, 'puntaje_incorrecta' => null, 'puntaje_blanco' => null],
         ]);
     }
 
@@ -54,6 +55,7 @@ class DwhPlanImprovementMetricTest extends TestCase
             ['id' => 2, 'alumno_id' => 1, 'generado_en' => '2026-01-03 12:00:00'],
             ['id' => 3, 'alumno_id' => 2, 'generado_en' => '2026-01-02 12:00:00'],
             ['id' => 4, 'alumno_id' => 3, 'generado_en' => '2026-01-02 12:00:00'],
+            ['id' => 5, 'alumno_id' => 4, 'generado_en' => '2026-01-02 12:00:00'],
         ]);
 
         DB::table('dwh_fact_intentos')->insert([
@@ -70,6 +72,10 @@ class DwhPlanImprovementMetricTest extends TestCase
             // Alumno 3: la escala posterior es distinta y no se puede comparar.
             ['alumno_id' => 3, 'tipo' => 'simulacro', 'fecha_fin' => '2026-01-02 10:00:00', 'puntaje' => 40, 'simulacro_id' => 1],
             ['alumno_id' => 3, 'tipo' => 'simulacro', 'fecha_fin' => '2026-01-03 10:00:00', 'puntaje' => 80, 'simulacro_id' => 2],
+
+            // Alumno 4: escalas sin parámetros no prueban comparabilidad.
+            ['alumno_id' => 4, 'tipo' => 'simulacro', 'fecha_fin' => '2026-01-02 10:00:00', 'puntaje' => 40, 'simulacro_id' => 3],
+            ['alumno_id' => 4, 'tipo' => 'simulacro', 'fecha_fin' => '2026-01-03 10:00:00', 'puntaje' => 80, 'simulacro_id' => 3],
         ]);
 
         $this->assertSame(1, app(AnalyticsService::class)->alumnosConMejoraObservada());
