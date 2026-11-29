@@ -18,6 +18,7 @@ class DwhTeacherStabilityScopeTest extends TestCase
             'dwh_configuracion',
             'dwh_eventos_estabilidad',
             'dwh_fact_intentos',
+            'dwh_fact_respuestas',
             'dwh_dim_simulacro',
             'dwh_dim_alumno',
         ] as $table) {
@@ -45,6 +46,12 @@ class DwhTeacherStabilityScopeTest extends TestCase
             $table->string('tipo', 20);
             $table->decimal('puntaje', 10, 3)->nullable();
             $table->dateTime('fecha_fin')->nullable();
+        });
+
+        Schema::create('dwh_fact_respuestas', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('intento_id');
+            $table->string('resultado', 20)->nullable();
         });
 
         Schema::create('dwh_eventos_estabilidad', function (Blueprint $table) {
@@ -91,6 +98,13 @@ class DwhTeacherStabilityScopeTest extends TestCase
                 'puntaje' => $puntaje,
                 'fecha_fin' => $fecha,
             ]);
+
+            for ($answer = 1; $answer <= 30; $answer++) {
+                DB::table('dwh_fact_respuestas')->insert([
+                    'intento_id' => $index + 1,
+                    'resultado' => $answer <= 20 ? 'correcta' : 'incorrecta',
+                ]);
+            }
         }
     }
 
@@ -105,5 +119,21 @@ class DwhTeacherStabilityScopeTest extends TestCase
         $this->assertSame(3, $seccionUno['simulacros']);
         $this->assertSame('rojo', $seccionDos['semaforo']);
         $this->assertSame(3, $seccionDos['simulacros']);
+    }
+
+    public function test_los_intentos_con_menos_de_treinta_respuestas_no_cuentan_para_el_semaforo(): void
+    {
+        DB::table('dwh_fact_respuestas')
+            ->where('intento_id', 3)
+            ->where('id', '>', 0)
+            ->orderByDesc('id')
+            ->limit(1)
+            ->delete();
+
+        $resultado = app(AnalyticsService::class)->estabilidad(101, 1);
+
+        $this->assertSame('gris', $resultado['semaforo']);
+        $this->assertSame(2, $resultado['simulacros']);
+        $this->assertSame(30, $resultado['respuestas_minimas']);
     }
 }
