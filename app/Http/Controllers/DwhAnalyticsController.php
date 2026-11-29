@@ -138,7 +138,7 @@ class DwhAnalyticsController extends Controller
 
         $data = $request->validate([
             'carrera_origen_id' => ['required', 'integer', 'exists:dwh_dim_carrera,carrera_origen_id'],
-            'proceso_admision' => ['required', 'regex:/^\\d{4}-(I|II)$/'],
+            'proceso_admision' => ['required', 'regex:/^\d{4}-(I|II)$/'],
             'tipo_referencia' => ['required', 'in:ultimo_ingresante,minimo_reglamento'],
             'puntaje_referencial' => ['required', 'numeric', 'min:0', 'max:100000'],
             'fuente' => ['required', 'string', 'max:255'],
