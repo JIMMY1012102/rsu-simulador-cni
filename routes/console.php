@@ -44,9 +44,16 @@ Artisan::command('dwh:etl', function (EtlService $etl) {
 Schedule::command('dwh:etl')->hourly()->withoutOverlapping();
 
 
-Artisan::command('dwh:calidad {--min-respuestas=20}', function (\App\Services\Dwh\AnalyticsService $analytics) {
-    $minimo = max(1, (int) $this->option('min-respuestas'));
-    $this->info('Preguntas evaluadas: '.$analytics->calidadPreguntas($minimo));
+Artisan::command('dwh:calidad {--min-respuestas=}', function (\App\Services\Dwh\AnalyticsService $analytics) {
+    $opcion = $this->option('min-respuestas');
+    $minimo = $opcion !== null
+        ? max(1, (int) $opcion)
+        : app(\App\Services\Dwh\DwhConfiguration::class)->get('calidad_min_respuestas');
+    $evaluadas = $analytics->calidadPreguntas($minimo);
+    $this->info("Preguntas evaluadas: {$evaluadas} (mínimo de respuestas válidas por pregunta: {$minimo})");
+    if ($evaluadas === 0) {
+        $this->warn('No hay preguntas con suficiente muestra para estimar dificultad. No se generan indicadores con muestras insuficientes.');
+    }
     foreach ($analytics->reporteCalidad() as $row) {
         $this->line($row['tabla'].' · '.$row['regla'].': '.$row['afectados']);
     }
