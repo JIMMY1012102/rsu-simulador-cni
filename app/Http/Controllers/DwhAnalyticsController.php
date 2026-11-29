@@ -1,0 +1,80 @@
+<?php
+
+namespace App\\Http\\Controllers;
+
+use App\\Services\\Dwh\\AnalyticsService;
+use Illuminate\\Http\\Request;
+use Illuminate\\Support\\Facades\\Auth;
+use Illuminate\\Support\\Facades\\DB;
+
+class DwhAnalyticsController extends Controller
+{
+    public function alumno(AnalyticsService $analytics)
+    {
+        $user = Auth::user();
+        abort_unless($user && $user->rol === 'estudiante' && $user->activo, 403);
+        $alumno = DB::table('dwh_dim_alumno')->where('usuario_origen_id', $user->id)->first();
+        abort_unless($alumno, 404, 'Ejecuta el ETL para sincronizar tu dimensión.');
+        $estabilidad = $analytics->estabilidad((int) $user->id);
+        $temas = $analytics->temasDebiles((int) $alumno->id);
+        $evolucion = DB::table('dwh_fact_intentos')->where('alumno_id', $alumno->id)->orderBy('fecha_fin')->get(['fecha_fin','puntaje','incorrectas']);
+        $planes = DB::table('dwh_planes_estudio')->where('usuario_origen_id', $user->id)->orderByDesc('id')->limit(5)->get();
+        $meta = DB::table('dwh_config_puntajes_ingreso')->where('activo', true)->get();
+        return view('dwh.alumno', compact('user','estabilidad','temas','evolucion','planes','meta'));
+    }
+
+    public function generarPlan(Request $request, AnalyticsService $analytics)
+    {
+        $user = Auth::user();
+        abort_unless($user && $user->rol === 'estudiante' && $user->activo, 403);
+        $data = $request->validate(['horas_disponibles' => ['required','integer','min:1','max:60']]);
+        try {
+            $id = $analytics->generarPlan((int) $user->id, (int) $data['horas_disponibles']);
+        } catch (\\InvalidArgumentException $e) {
+            return back()->withErrors(['plan' => $e->getMessage()]);
+        }
+        return redirect()->route('dwh.alumno')->with('status', 'Plan '.$id.' generado con PSO.');
+    }
+
+    public function docente()
+    {
+        $user = Auth::user();
+        abort_unless($user && $user->rol === 'docente' && $user->activo, 403);
+        $seccion = DB::table('dwh_dim_seccion')->where('seccion_origen_id', $user->seccion_id)->value('id');
+        $alumnos = DB::table('dwh_fact_intentos as f')->join('dwh_dim_alumno as a','a.id','=','f.alumno_id')
+            ->where('f.seccion_id', $seccion ?? -1)->select('a.id','a.codigo_mascarado')
+            ->selectRaw('COUNT(*) simulacros, AVG(f.puntaje) promedio, STDDEV_POP(f.puntaje) dispersion')
+            ->groupBy('a.id','a.codigo_mascarado')->get()->map(function ($a) {
+                $a->riesgo = $a->simulacros < 3 ? 'gris' : (((float) $a->promedio > 0 && ((float) $a->dispersion / (float) $a->promedio) > .20) ? 'rojo' : 'estable');
+                return $a;
+            });
+        $calor = DB::table('dwh_fact_respuestas as r')->join('dwh_dim_tema as t','t.id','=','r.tema_id')
+            ->where('r.seccion_id', $seccion ?? -1)->select('t.tema_nombre')
+            ->selectRaw('SUM(r.resultado = "incorrecta") fallas, COUNT(*) respuestas')
+            ->groupBy('t.tema_nombre')->orderByDesc('fallas')->get();
+        $calidad = DB::table('dwh_calidad_preguntas as q')->join('dwh_dim_pregunta as p','p.id','=','q.pregunta_id')
+            ->where('q.respuestas_validas','>=',20)->select('p.pregunta_origen_id','q.respuestas_validas','q.indice_dificultad','q.indice_discriminacion','q.interpretacion')->limit(100)->get();
+        return view('dwh.docente', compact('user','alumnos','calor','calidad'));
+    }
+
+    public function administrador(AnalyticsService $analytics)
+    {
+        $user = Auth::user();
+        abort_unless($user && $user->rol === 'admin' && $user->activo, 403);
+        $calidad = $analytics->reporteCalidad();
+        $etl = DB::table('dwh_etl_runs')->orderByDesc('id')->limit(10)->get();
+        $auditoria = DB::table('dwh_auditoria')->orderByDesc('consultado_en')->limit(50)->get();
+        $planes = DB::table('dwh_planes_estudio')->count();
+        $mejoras = DB::table('dwh_fact_intentos as f')->selectRaw('COUNT(DISTINCT f.alumno_id) total')
+            ->whereExists(function ($q) { $q->selectRaw('1')->from('dwh_fact_intentos as old')->whereColumn('old.alumno_id','f.alumno_id')->whereColumn('old.fecha_fin','<','f.fecha_fin')->whereColumn('old.puntaje','<','f.puntaje'); })->value('total');
+        return view('dwh.admin', compact('user','calidad','etl','auditoria','planes','mejoras'));
+    }
+
+    public function olap(string $operacion, AnalyticsService $analytics)
+    {
+        abort_unless(Auth::user()?->rol === 'admin', 403);
+        abort_unless(in_array($operacion, ['drill-down','roll-up','slice','dice','pivot'], true), 404);
+        $resultado = $analytics->olap($operacion);
+        return view('dwh.olap', compact('operacion','resultado'));
+    }
+}
