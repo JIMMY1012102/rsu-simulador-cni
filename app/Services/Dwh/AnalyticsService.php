@@ -1,0 +1,130 @@
+<?php
+
+namespace App\\Services\\Dwh;
+
+use Illuminate\\Support\\Facades\\DB;
+use InvalidArgumentException;
+
+class AnalyticsService
+{
+    public function estabilidad(int $usuarioId): array
+    {
+        $alumno = DB::table('dwh_dim_alumno')->where('usuario_origen_id', $usuarioId)->first();
+        if (!$alumno) return ['semaforo' => 'gris', 'variacion' => null, 'simulacros' => 0, 'eventos' => collect()];
+        $scores = DB::table('dwh_fact_intentos')->where('alumno_id', $alumno->id)
+            ->whereNotNull('puntaje')->orderByDesc('fecha_fin')->limit(10)->pluck('puntaje')->reverse()->values();
+        if ($scores->count() < 3) return ['semaforo' => 'gris', 'variacion' => null, 'simulacros' => $scores->count(), 'eventos' => collect()];
+        $avg = (float) $scores->avg();
+        $std = sqrt($scores->reduce(fn ($carry, $v) => $carry + (((float) $v - $avg) ** 2), 0) / max(1, $scores->count()));
+        $cv = $avg == 0.0 ? 0.0 : ($std / abs($avg)) * 100;
+        $signal = $cv < 10 ? 'verde' : ($cv <= 20 ? 'amarillo' : 'rojo');
+        $events = DB::table('dwh_eventos_estabilidad')->where('alumno_id', $alumno->id)->orderByDesc('detectado_en')->limit(10)->get();
+        return ['semaforo' => $signal, 'variacion' => round($cv, 2), 'simulacros' => $scores->count(), 'eventos' => $events];
+    }
+
+    public function temasDebiles(int $alumnoId, ?int $seccionId = null)
+    {
+        return DB::table('dwh_fact_respuestas as r')
+            ->join('dwh_dim_tema as t', 't.id', '=', 'r.tema_id')
+            ->where('r.alumno_id', $alumnoId)
+            ->when($seccionId, fn ($q) => $q->where('r.seccion_id', $seccionId))
+            ->select('t.id', 't.tema_nombre')
+            ->selectRaw('COUNT(*) as respuestas')
+            ->selectRaw("SUM(CASE WHEN r.resultado = 'incorrecta' THEN 1 ELSE 0 END) as fallas")
+            ->selectRaw("SUM(CASE WHEN r.resultado = 'incorrecta' THEN 1 ELSE 0 END) / NULLIF(COUNT(*),0) as tasa_falla")
+            ->groupBy('t.id', 't.tema_nombre')->havingRaw('COUNT(*) >= 3')
+            ->orderByDesc('tasa_falla')->limit(20)->get();
+    }
+
+    /**
+     * Optimización PSO ligera: partículas compiten por asignar horas a temas
+     * priorizados por tasa de falla y volumen. Nunca genera puntajes de admisión.
+     */
+    public function generarPlan(int $usuarioId, int $horas): int
+    {
+        if ($horas < 1 || $horas > 60) throw new InvalidArgumentException('Las horas deben estar entre 1 y 60.');
+        $alumno = DB::table('dwh_dim_alumno')->where('usuario_origen_id', $usuarioId)->first();
+        if (!$alumno) throw new InvalidArgumentException('No existe la dimensión del alumno.');
+        $topics = $this->temasDebiles((int) $alumno->id);
+        if ($topics->isEmpty()) throw new InvalidArgumentException('Se necesitan al menos tres respuestas por tema para optimizar un plan.');
+        $weights = $topics->map(fn ($t) => max(0.01, (float) $t->tasa_falla * log(1 + (int) $t->respuestas)))->all();
+        $n = count($weights);
+        $best = array_fill(0, $n, $horas / $n);
+        $bestScore = -INF;
+        $seed = crc32($usuarioId.':'.$horas.':'.now()->toDateString());
+        for ($p = 0; $p < 36; $p++) {
+            $candidate = [];
+            $remaining = (float) $horas;
+            for ($i = 0; $i < $n; $i++) {
+                $fraction = (($seed + ($p + 1) * ($i + 3) * 7919) % 1000 + 1) / 1000;
+                $candidate[$i] = $i === $n - 1 ? $remaining : min($remaining, max(0.25, $fraction * $horas / max(1, $n)));
+                $remaining -= $candidate[$i];
+            }
+            if ($remaining > 0) $candidate[0] += $remaining;
+            $score = 0.0;
+            foreach ($candidate as $i => $h) $score += $weights[$i] * log(1 + $h);
+            if ($score > $bestScore) { $bestScore = $score; $best = $candidate; }
+        }
+        $planId = DB::table('dwh_planes_estudio')->insertGetId([
+            'alumno_id' => $alumno->id, 'usuario_origen_id' => $usuarioId, 'horas_disponibles' => $horas,
+            'algoritmo' => 'PSO', 'es_simulado' => false, 'estado' => 'generado',
+            'parametros' => json_encode(['particulas' => 36, 'objetivo' => 'priorizar tasa de fallas', 'mejora_proyectada' => null]),
+            'generado_en' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        foreach ($topics as $i => $topic) {
+            DB::table('dwh_plan_detalles')->insert([
+                'plan_id' => $planId, 'tema_id' => $topic->id, 'horas_asignadas' => round($best[$i], 2),
+                'prioridad' => round($weights[$i], 4), 'tasa_falla_base' => $topic->tasa_falla,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+        return $planId;
+    }
+
+    public function calidadPreguntas(int $minimo = 20): int
+    {
+        $rows = DB::table('dwh_fact_respuestas')->select('pregunta_id')
+            ->selectRaw('COUNT(*) as n')
+            ->selectRaw("AVG(CASE WHEN resultado = 'incorrecta' THEN 1.0 ELSE 0.0 END) as dificultad")
+            ->groupBy('pregunta_id')->havingRaw('COUNT(*) >= ?', [$minimo])->get();
+        foreach ($rows as $r) {
+            DB::table('dwh_calidad_preguntas')->updateOrInsert(['pregunta_id' => $r->pregunta_id], [
+                'respuestas_validas' => $r->n, 'indice_dificultad' => $r->dificultad,
+                'indice_discriminacion' => null,
+                'interpretacion' => $r->dificultad >= .7 ? 'dificil' : ($r->dificultad <= .3 ? 'facil' : 'media'),
+                'calculado_en' => now(), 'updated_at' => now(), 'created_at' => now(),
+            ]);
+        }
+        return $rows->count();
+    }
+
+    public function reporteCalidad(): array
+    {
+        $checks = [
+            ['dwh_fact_intentos', 'alumno_nulo', DB::table('dwh_fact_intentos')->whereNull('alumno_id')->count()],
+            ['dwh_fact_intentos', 'fecha_nula', DB::table('dwh_fact_intentos')->whereNull('fecha_id')->count()],
+            ['dwh_fact_respuestas', 'alumno_nulo', DB::table('dwh_fact_respuestas')->whereNull('alumno_id')->count()],
+            ['dwh_fact_respuestas', 'fecha_nula', DB::table('dwh_fact_respuestas')->whereNull('fecha_id')->count()],
+            ['dwh_fact_respuestas', 'puntaje_respuesta_fuera_rango', DB::table('dwh_fact_respuestas')->where('puntaje_obtenido', '<', 0)->count()],
+        ];
+        foreach ($checks as [$table, $rule, $count]) {
+            DB::table('dwh_reportes_calidad')->insert([
+                'regla' => $rule, 'tabla_dwh' => $table, 'registros_afectados' => $count,
+                'detalle' => 'Validación automática de calidad DWH.', 'generado_en' => now(),
+            ]);
+        }
+        return array_map(fn ($c) => ['tabla' => $c[0], 'regla' => $c[1], 'afectados' => $c[2]], $checks);
+    }
+
+    public function olap(string $operacion)
+    {
+        return match ($operacion) {
+            'drill-down' => DB::table('dwh_fact_respuestas as r')->join('dwh_dim_seccion as s','s.id','=','r.seccion_id')->join('dwh_dim_tema as t','t.id','=','r.tema_id')->select('s.seccion_nombre','t.tema_nombre')->selectRaw('COUNT(*) respuestas, SUM(r.resultado = "incorrecta") fallas')->groupBy('s.seccion_nombre','t.tema_nombre')->limit(100)->get(),
+            'roll-up' => DB::table('dwh_fact_intentos as f')->join('dwh_dim_fecha as d','d.id','=','f.fecha_id')->select('d.anio','d.mes')->selectRaw('COUNT(*) intentos, AVG(f.puntaje) promedio')->groupBy('d.anio','d.mes')->orderBy('d.anio')->orderBy('d.mes')->get(),
+            'slice' => DB::table('dwh_fact_intentos as f')->join('dwh_dim_fecha as d','d.id','=','f.fecha_id')->where('d.anio', now()->year)->select('d.fecha')->selectRaw('COUNT(*) intentos, AVG(f.puntaje) promedio')->groupBy('d.fecha')->get(),
+            'dice' => DB::table('dwh_fact_respuestas as r')->join('dwh_dim_tema as t','t.id','=','r.tema_id')->join('dwh_dim_seccion as s','s.id','=','r.seccion_id')->select('s.seccion_nombre','t.tema_nombre')->selectRaw('COUNT(*) respuestas')->groupBy('s.seccion_nombre','t.tema_nombre')->havingRaw('COUNT(*) >= 2')->limit(100)->get(),
+            'pivot' => DB::table('dwh_fact_respuestas as r')->join('dwh_dim_tema as t','t.id','=','r.tema_id')->select('t.tema_nombre')->selectRaw('SUM(r.resultado = "correcta") correctas, SUM(r.resultado = "incorrecta") incorrectas')->groupBy('t.tema_nombre')->limit(100)->get(),
+            default => throw new InvalidArgumentException('Operación OLAP no válida.'),
+        };
+    }
+}
