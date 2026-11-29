@@ -33,13 +33,11 @@ class DwhDashboardController extends Controller
             ->groupBy('t.id','t.tema_nombre')->orderByDesc('fallas')->limit(8)->get();
         $etl = $user->rol === 'admin' ? DB::table('dwh_etl_runs')->orderByDesc('id')->limit(5)->get() : collect();
 
-        if ($user->rol !== 'admin') {
-            DB::table('dwh_auditoria')->insert([
+        DB::table('dwh_auditoria')->insert([
                 'usuario_id'=>$user->id,'rol'=>$user->rol,'accion'=>'consulta_dashboard',
                 'recurso'=>'/analitica','ip_hash'=>hash('sha256',(string)request()->ip().config('app.key')),
                 'consultado_en'=>now(),
-            ]);
-        }
+        ]);
 
         return view('dwh.dashboard', compact('user','kpis','evolucion','temas','etl'));
     }
