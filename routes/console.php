@@ -60,6 +60,7 @@ Artisan::command('dwh:calidad {--min-respuestas=}', function (\App\Services\Dwh\
     $this->info('Reporte de calidad registrado.');
 })->purpose('Calcula índices descriptivos de preguntas y valida calidad del DWH');
 
+Schedule::command('dwh:calidad')->hourlyAt(15)->withoutOverlapping();
 
 Artisan::command('dwh:similitudes', function (\App\Services\Dwh\AnalyticsService $analytics) {
     $total = $analytics->detectarSimilitudes();
