@@ -59,7 +59,9 @@ class DwhPlanImprovementMetricTest extends TestCase
         ]);
 
         DB::table('dwh_fact_intentos')->insert([
-            // Alumno 1: el plan más reciente usa 60 como base y el primer intento comparable sube a 65.
+            // Alumno 1: el plan antiguo también tendría una mejora; solo debe contarse el plan más reciente.
+            ['alumno_id' => 1, 'tipo' => 'simulacro', 'fecha_fin' => '2026-01-01 10:00:00', 'puntaje' => 40, 'simulacro_id' => 1],
+            // El plan más reciente usa 60 como base y su primer intento comparable sube a 65.
             ['alumno_id' => 1, 'tipo' => 'simulacro', 'fecha_fin' => '2026-01-03 10:00:00', 'puntaje' => 60, 'simulacro_id' => 1],
             ['alumno_id' => 1, 'tipo' => 'simulacro', 'fecha_fin' => '2026-01-04 10:00:00', 'puntaje' => 65, 'simulacro_id' => 1],
             ['alumno_id' => 1, 'tipo' => 'simulacro', 'fecha_fin' => '2026-01-05 10:00:00', 'puntaje' => 90, 'simulacro_id' => 1],
