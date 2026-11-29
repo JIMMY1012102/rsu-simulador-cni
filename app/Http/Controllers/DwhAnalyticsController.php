@@ -21,6 +21,7 @@ class DwhAnalyticsController extends Controller
         $evolucion = DB::table('dwh_fact_intentos')->where('alumno_id', $alumno->id)->orderBy('fecha_fin')->get(['fecha_fin','puntaje','incorrectas']);
         $planes = DB::table('dwh_planes_estudio')->where('usuario_origen_id', $user->id)->orderByDesc('id')->limit(5)->get();
         $planes->each(function ($plan) {
+            $plan->parametros_decodificados = json_decode($plan->parametros ?? '{}', true) ?: [];
             $plan->detalles = DB::table('dwh_plan_detalles as d')->join('dwh_dim_tema as t', 't.id', '=', 'd.tema_id')->where('d.plan_id', $plan->id)->get(['t.tema_nombre','d.horas_asignadas','d.tasa_falla_base']);
         });
         $meta = DB::table('dwh_config_puntajes_ingreso')->where('activo', true)->get();
