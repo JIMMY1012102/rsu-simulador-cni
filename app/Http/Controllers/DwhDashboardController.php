@@ -1,0 +1,46 @@
+<?php
+
+namespace App\\Http\\Controllers;
+
+use Illuminate\\Support\\Facades\\Auth;
+use Illuminate\\Support\\Facades\\DB;
+
+class DwhDashboardController extends Controller
+{
+    public function __invoke()
+    {
+        $user = Auth::guard('web')->user();
+        abort_unless($user && $user->activo && in_array($user->rol, ['admin','docente','estudiante'], true), 403);
+
+        $base = DB::table('dwh_fact_intentos as f')
+            ->join('dwh_dim_alumno as a','a.id','=','f.alumno_id');
+        if ($user->rol === 'estudiante') $base->where('a.usuario_origen_id',$user->id);
+        if ($user->rol === 'docente') $base->where('f.seccion_id', DB::table('dwh_dim_seccion')->where('seccion_origen_id',$user->seccion_id)->value('id') ?? -1);
+
+        $kpis = [
+            'intentos' => (clone $base)->count(),
+            'promedio' => (clone $base)->avg('f.puntaje'),
+            'alumnos' => (clone $base)->distinct('f.alumno_id')->count('f.alumno_id'),
+        ];
+        $evolucion = (clone $base)->join('dwh_dim_fecha as d','d.id','=','f.fecha_id')
+            ->selectRaw('d.fecha, AVG(f.puntaje) promedio, COUNT(*) intentos')
+            ->groupBy('d.fecha')->orderBy('d.fecha')->limit(30)->get();
+        $temas = DB::table('dwh_fact_respuestas as r')->join('dwh_dim_tema as t','t.id','=','r.tema_id')
+            ->when($user->rol === 'estudiante', fn($q)=>$q->where('r.alumno_id', DB::table('dwh_dim_alumno')->where('usuario_origen_id',$user->id)->value('id') ?? -1))
+            ->when($user->rol === 'docente', fn($q)=>$q->where('r.seccion_id', DB::table('dwh_dim_seccion')->where('seccion_origen_id',$user->seccion_id)->value('id') ?? -1))
+            ->select('t.tema_nombre')->selectRaw('COUNT(*) respuestas')
+            ->selectRaw("SUM(CASE WHEN r.resultado = 'incorrecta' THEN 1 ELSE 0 END) fallas")
+            ->groupBy('t.id','t.tema_nombre')->orderByDesc('fallas')->limit(8)->get();
+        $etl = $user->rol === 'admin' ? DB::table('dwh_etl_runs')->orderByDesc('id')->limit(5)->get() : collect();
+
+        if ($user->rol !== 'admin') {
+            DB::table('dwh_auditoria')->insert([
+                'usuario_id'=>$user->id,'rol'=>$user->rol,'accion'=>'consulta_dashboard',
+                'recurso'=>'/analitica','ip_hash'=>hash('sha256',(string)request()->ip().config('app.key')),
+                'consultado_en'=>now(),
+            ]);
+        }
+
+        return view('dwh.dashboard', compact('user','kpis','evolucion','temas','etl'));
+    }
+}

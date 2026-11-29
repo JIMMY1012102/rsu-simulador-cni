@@ -1,0 +1,156 @@
+<?php
+
+namespace App\\Services\\Dwh;
+
+use Carbon\\Carbon;
+use Illuminate\\Support\\Facades\\DB;
+use Throwable;
+
+class EtlService
+{
+    public function ejecutar(): array
+    {
+        $runId = DB::table('dwh_etl_runs')->insertGetId([
+            'proceso' => 'cni_incremental', 'estado' => 'ejecutando',
+            'iniciado_en' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $stats = ['leidos' => 0, 'cargados' => 0, 'duplicados' => 0, 'rechazados' => 0];
+
+        try {
+            DB::transaction(function () use ($runId, &$stats) {
+                DB::table('usuarios')->where('rol', 'estudiante')->orderBy('id')->chunkById(300, function ($users) {
+                    foreach ($users as $u) {
+                        $section = $u->seccion_id ? DB::table('secciones')->where('id', $u->seccion_id)->first() : null;
+                        DB::table('dwh_dim_alumno')->updateOrInsert(['usuario_origen_id' => $u->id], [
+                            'codigo_mascarado' => 'Alumno '.str_pad((string) $u->id, 4, '0', STR_PAD_LEFT),
+                            'seccion_origen_id' => $u->seccion_id,
+                            'seccion_nombre' => $section ? $section->grado.' '.$section->nombre : null,
+                            'activo' => (bool) $u->activo, 'updated_at' => now(), 'created_at' => now(),
+                        ]);
+                    }
+                });
+                DB::table('secciones')->orderBy('id')->get()->each(fn ($s) => DB::table('dwh_dim_seccion')->updateOrInsert(
+                    ['seccion_origen_id' => $s->id], ['seccion_nombre' => $s->nombre, 'grado' => $s->grado]
+                ));
+                DB::table('temas as t')->leftJoin('areas as a', 'a.id', '=', 't.area_id')
+                    ->select('t.id','t.nombre','t.area_id','a.nombre as area_nombre','a.bloque')->orderBy('t.id')->get()
+                    ->each(fn ($t) => DB::table('dwh_dim_tema')->updateOrInsert(['tema_origen_id' => $t->id], [
+                        'tema_nombre' => $t->nombre, 'area_origen_id' => $t->area_id,
+                        'area_nombre' => $t->area_nombre, 'bloque' => $t->bloque,
+                    ]));
+                DB::table('preguntas')->orderBy('id')->get(['id','tema_id','nivel','activo'])->each(fn ($p) =>
+                    DB::table('dwh_dim_pregunta')->updateOrInsert(['pregunta_origen_id' => $p->id], [
+                        'tema_origen_id' => $p->tema_id, 'nivel' => $p->nivel, 'activa' => (bool) $p->activo,
+                    ])
+                );
+                DB::table('simulacros')->orderBy('id')->get(['id','nombre','total_preguntas'])->each(fn ($s) =>
+                    DB::table('dwh_dim_simulacro')->updateOrInsert(['simulacro_origen_id' => $s->id], [
+                        'simulacro_nombre' => $s->nombre, 'total_preguntas' => $s->total_preguntas,
+                    ])
+                );
+
+                $attempts = DB::table('intentos as i')->join('usuarios as u','u.id','=','i.usuario_id')
+                    ->leftJoin('carreras as c','c.id','=','i.carrera_id')
+                    ->leftJoin('areas_postulacion as ap','ap.id','=','c.area_postulacion_id')
+                    ->whereIn('i.estado',['finalizado','enviado_auto'])->whereNotNull('i.fecha_fin')
+                    ->select('i.*','u.seccion_id','c.nombre as carrera_nombre','c.area_postulacion_id','ap.nombre as area_postulacion_nombre')
+                    ->orderBy('i.id')->get();
+
+                foreach ($attempts as $i) {
+                    $stats['leidos']++;
+                    if (!$i->fecha_inicio || !$i->usuario_id) {
+                        $this->rechazar($runId, 'intentos', $i->id, 'campos_obligatorios', 'Intento sin fecha o alumno.');
+                        $stats['rechazados']++; continue;
+                    }
+                    $dateId = $this->fecha($i->fecha_inicio);
+                    $alumnoId = DB::table('dwh_dim_alumno')->where('usuario_origen_id',$i->usuario_id)->value('id');
+                    $careerId = $this->carrera($i);
+                    $sectionId = $i->seccion_id ? DB::table('dwh_dim_seccion')->where('seccion_origen_id',$i->seccion_id)->value('id') : null;
+                    $simulacroId = $i->simulacro_id ? DB::table('dwh_dim_simulacro')->where('simulacro_origen_id',$i->simulacro_id)->value('id') : null;
+                    $exists = DB::table('dwh_fact_intentos')->where('intento_origen_id',$i->id)->exists();
+                    DB::table('dwh_fact_intentos')->insertOrIgnore([
+                        'intento_origen_id'=>$i->id,'fecha_id'=>$dateId,'alumno_id'=>$alumnoId,
+                        'carrera_id'=>$careerId,'seccion_id'=>$sectionId,'simulacro_id'=>$simulacroId,
+                        'total_preguntas'=>$i->total_preguntas,'correctas'=>$i->correctas ?? 0,
+                        'incorrectas'=>$i->incorrectas ?? 0,'en_blanco'=>(int)($i->en_blanco ?? 0)+(int)($i->doble_marca ?? 0),
+                        'puntaje'=>$i->puntaje_total,'duracion_segundos'=>Carbon::parse($i->fecha_inicio)->diffInSeconds(Carbon::parse($i->fecha_fin)),
+                        'tipo'=>$i->tipo,'fecha_inicio'=>$i->fecha_inicio,'fecha_fin'=>$i->fecha_fin,
+                        'etl_run_id'=>$runId,'created_at'=>now(),'updated_at'=>now(),
+                    ]);
+                    $exists ? $stats['duplicados']++ : $stats['cargados']++;
+
+                    $answers = DB::table('respuestas_estudiante as re')->join('preguntas as p','p.id','=','re.pregunta_id')
+                        ->join('temas as t','t.id','=','p.tema_id')->where('re.intento_id',$i->id)
+                        ->select('re.*','p.tema_id','p.id as pid')->get();
+                    foreach ($answers as $a) {
+                        $stats['leidos']++;
+                        $already = DB::table('dwh_fact_respuestas')->where('respuesta_origen_id',$a->id)->exists();
+                        DB::table('dwh_fact_respuestas')->insertOrIgnore([
+                            'respuesta_origen_id'=>$a->id,'fecha_id'=>$dateId,'alumno_id'=>$alumnoId,
+                            'carrera_id'=>$careerId,'seccion_id'=>$sectionId,
+                            'tema_id'=>DB::table('dwh_dim_tema')->where('tema_origen_id',$a->tema_id)->value('id'),
+                            'pregunta_id'=>DB::table('dwh_dim_pregunta')->where('pregunta_origen_id',$a->pid)->value('id'),
+                            'intento_id'=>$i->id,'resultado'=>$a->estado_respuesta,
+                            'puntaje_obtenido'=>$a->puntaje_obtenido,
+                            'tiempo_segundos'=>$a->respondida_en ? Carbon::parse($a->respondida_en)->diffInSeconds(Carbon::parse($i->fecha_inicio)) : null,
+                            'etl_run_id'=>$runId,'created_at'=>now(),'updated_at'=>now(),
+                        ]);
+                        $already ? $stats['duplicados']++ : $stats['cargados']++;
+                    }
+                }
+            });
+            DB::table('dwh_etl_runs')->where('id',$runId)->update([
+                'estado'=>'completado','finalizado_en'=>now(),'registros_leidos'=>$stats['leidos'],
+                'registros_cargados'=>$stats['cargados'],'duplicados'=>$stats['duplicados'],
+                'rechazados'=>$stats['rechazados'],'updated_at'=>now(),
+            ]);
+            return ['run_id'=>$runId]+$stats;
+        } catch (Throwable $e) {
+            DB::table('dwh_etl_runs')->where('id',$runId)->update([
+                'estado'=>'fallido','finalizado_en'=>now(),'registros_leidos'=>$stats['leidos'],
+                'registros_cargados'=>$stats['cargados'],'duplicados'=>$stats['duplicados'],
+                'rechazados'=>$stats['rechazados'],'resumen'=>mb_substr($e->getMessage(),0,60000),'updated_at'=>now(),
+            ]);
+            DB::table('dwh_etl_errors')->insert([
+                'etl_run_id'=>$runId,'tabla_origen'=>'etl','regla'=>'excepcion',
+                'detalle'=>mb_substr($e->getMessage(),0,60000),'creado_en'=>now(),
+            ]);
+            throw $e;
+        }
+    }
+
+    private function fecha(string $value): int
+    {
+        $d = Carbon::parse($value);
+        return DB::table('dwh_dim_fecha')->where('fecha',$d->toDateString())->value('id')
+            ?: DB::table('dwh_dim_fecha')->insertGetId([
+                'fecha'=>$d->toDateString(),'dia'=>$d->day,'mes'=>$d->month,'mes_nombre'=>$d->translatedFormat('F'),
+                'trimestre'=>$d->quarter,'anio'=>$d->year,'dia_semana'=>$d->dayOfWeekIso,
+                'dia_nombre'=>$d->translatedFormat('l'),'fin_semana'=>$d->isWeekend(),
+            ]);
+    }
+
+    private function carrera(object $i): ?int
+    {
+        if (!$i->carrera_id || !$i->carrera_nombre) return null;
+        $date = Carbon::parse($i->fecha_inicio)->toDateString();
+        $id = DB::table('dwh_dim_carrera')->where('carrera_origen_id',$i->carrera_id)
+            ->where('vigente_desde','<=',$date)->where(fn($q)=>$q->whereNull('vigente_hasta')->orWhere('vigente_hasta','>=',$date))->value('id');
+        if ($id) return $id;
+        return DB::table('dwh_dim_carrera')->insertGetId([
+            'carrera_origen_id'=>$i->carrera_id,'carrera_nombre'=>$i->carrera_nombre,
+            'area_postulacion_origen_id'=>$i->area_postulacion_id,
+            'area_postulacion_nombre'=>$i->area_postulacion_nombre,
+            'vigente_desde'=>$date,'vigente_hasta'=>null,'es_actual'=>true,
+            'created_at'=>now(),'updated_at'=>now(),
+        ]);
+    }
+
+    private function rechazar(int $run, string $table, int $id, string $rule, string $detail): void
+    {
+        DB::table('dwh_etl_errors')->insert([
+            'etl_run_id'=>$run,'tabla_origen'=>$table,'registro_origen_id'=>$id,
+            'regla'=>$rule,'detalle'=>$detail,'creado_en'=>now(),
+        ]);
+    }
+}
