@@ -17,6 +17,7 @@ class DwhStabilityEventDetector
         foreach ($intentos as $intento) {
             if (
                 ($intento->tipo ?? null) !== 'simulacro'
+                || (int) ($intento->respuestas_validas ?? 0) < 30
                 || $intento->puntaje_total === null
                 || $intento->puntaje_correcta === null
                 || $intento->puntaje_incorrecta === null
