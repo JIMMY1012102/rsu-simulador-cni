@@ -29,7 +29,7 @@ class DwhConfiguration
         foreach ($values as $key => $value) {
             DB::table('dwh_configuracion')->updateOrInsert(
                 ['clave' => $key],
-                ['valor' => (string) $value, 'actualizado_por' => $userId, 'updated_at' => now(), 'created_at' => now()]
+                ['valor' => (string) $value, 'actualizado_por' => $userId, 'updated_at' => now()]
             );
         }
     }
