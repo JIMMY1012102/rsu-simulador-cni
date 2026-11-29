@@ -35,7 +35,7 @@ class DwhAnalyticsController extends Controller
             $referencia->brecha = $ultimoPuntaje !== null ? (float) $referencia->puntaje_referencial - (float) $ultimoPuntaje : null;
         });
         $this->auditar($user, '/analitica/alumno');
-        return view('dwh.alumno', compact('user','estabilidad','temas','evolucion','planes','meta'));
+        return view('dwh.alumno', compact('user','estabilidad','temas','evolucion','planes','meta','ultimoPuntaje'));
     }
 
     public function generarPlan(Request $request, AnalyticsService $analytics)
