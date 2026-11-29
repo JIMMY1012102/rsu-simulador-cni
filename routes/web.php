@@ -153,7 +153,7 @@ Route::middleware(['auth:web', \App\Http\Middleware\EnsureActiveUser::class])->g
         ->name('dwh.docente');
     Route::get('/analitica/admin', [\App\Http\Controllers\DwhAnalyticsController::class, 'administrador'])
         ->name('dwh.admin');
-    Route::post('/analitica/admin/configuracion', [\\App\\Http\\Controllers\\DwhAnalyticsController::class, 'guardarConfiguracion'])
+    Route::post('/analitica/admin/configuracion', [\App\Http\Controllers\DwhAnalyticsController::class, 'guardarConfiguracion'])
         ->middleware('throttle:10,1')->name('dwh.admin.configuracion');
     Route::get('/analitica/olap/{operacion}', [\App\Http\Controllers\DwhAnalyticsController::class, 'olap'])
         ->whereIn('operacion', ['drill-down', 'roll-up', 'slice', 'dice', 'pivot'])
