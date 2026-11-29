@@ -21,4 +21,29 @@ $comparacionPso = $metaPso['comparacion'] ?? [];
 @endif
 <p>La comparación evalúa la función matemática de asignación de horas; no demuestra mejora académica.</p>
 </details>
-<table><tr><th>Tema</th><th>Horas asignadas</th><th>Falla base</th></tr>@foreach($p->detalles as $d)<tr><td>{{ $d->tema_nombre }}</td><td>{{ $d->horas_asignadas }}</td><td>{{ number_format($d->tasa_falla_base*100,1) }}%</td></tr>@endforeach</table>@endforeach</section><section class="card"><h2>Evolución y fallas</h2><table><tr><th>Fecha</th><th>Puntaje</th><th>Incorrectas</th></tr>@foreach($evolucion as $e)<tr><td>{{ $e->fecha_fin }}</td><td>{{ $e->puntaje }}</td><td>{{ $e->incorrectas }}</td></tr>@endforeach</table></section><section class="card"><h2>Metas de carrera</h2>@forelse($meta as $m)<p>{{ $m->carrera_nombre }}: {{ $m->puntaje_referencial }} ({{ $m->es_simulado ? 'SIMULADO' : 'Fuente: '.$m->fuente }})</p>@empty<p>No hay puntajes oficiales configurados; no se calcula probabilidad de ingreso.</p>@endforelse</section><a href="{{ route('panel') }}">Volver</a></main></body></html>
+<table><tr><th>Tema</th><th>Horas asignadas</th><th>Falla base</th></tr>@foreach($p->detalles as $d)<tr><td>{{ $d->tema_nombre }}</td><td>{{ $d->horas_asignadas }}</td><td>{{ number_format($d->tasa_falla_base*100,1) }}%</td></tr>@endforeach</table>@endforeach</section><section class="card"><h2>Evolución y fallas</h2>
+@if($evolucion->isNotEmpty())
+@php
+$puntajes = $evolucion->pluck('puntaje')->filter(fn ($v) => $v !== null)->map(fn ($v) => (float) $v)->values();
+$minPuntaje = $puntajes->isNotEmpty() ? $puntajes->min() : 0;
+$maxPuntaje = $puntajes->isNotEmpty() ? $puntajes->max() : 0;
+$coordsEvolucion = collect($evolucion)->values()->map(function ($e, $i) use ($evolucion, $minPuntaje, $maxPuntaje) {
+    $x = count($evolucion) > 1 ? ($i / (count($evolucion) - 1)) * 500 : 250;
+    $valor = (float) ($e->puntaje ?? 0);
+    $y = $maxPuntaje > $minPuntaje ? 110 - ((($valor - $minPuntaje) / ($maxPuntaje - $minPuntaje)) * 90) : 65;
+    return round($x, 1).','.round($y, 1);
+})->implode(' ');
+@endphp
+<svg viewBox="0 0 520 130" role="img" aria-label="Evolución de puntajes; puntos rojos indican intentos con respuestas incorrectas" style="width:100%;height:auto;background:#f8fafc;border-radius:8px">
+<polyline points="{{ $coordsEvolucion }}" fill="none" stroke="#2563eb" stroke-width="2.5"/>
+@foreach($evolucion as $i => $e)
+@php
+$x = count($evolucion) > 1 ? ($i / (count($evolucion) - 1)) * 500 : 250;
+$valor = (float) ($e->puntaje ?? 0);
+$y = $maxPuntaje > $minPuntaje ? 110 - ((($valor - $minPuntaje) / ($maxPuntaje - $minPuntaje)) * 90) : 65;
+@endphp
+<circle cx="{{ $x }}" cy="{{ $y }}" r="4" fill="{{ (int)$e->incorrectas > 0 ? '#dc2626' : '#16a34a' }}"><title>{{ $e->fecha_fin }} · {{ $e->puntaje }} puntos · {{ $e->incorrectas }} incorrectas</title></circle>
+@endforeach
+</svg><p><small>Los puntos rojos indican intentos con respuestas incorrectas; verdes, sin incorrectas registradas.</small></p>
+@endif
+<table><tr><th>Fecha</th><th>Puntaje</th><th>Incorrectas</th></tr>@foreach($evolucion as $e)<tr><td>{{ $e->fecha_fin }}</td><td>{{ $e->puntaje }}</td><td>{{ $e->incorrectas }}</td></tr>@endforeach</table></section><section class="card"><h2>Metas de carrera</h2>@forelse($meta as $m)<p>{{ $m->carrera_nombre }}: {{ $m->puntaje_referencial }} ({{ $m->es_simulado ? 'SIMULADO' : 'Fuente: '.$m->fuente }})</p>@empty<p>No hay puntajes oficiales configurados; no se calcula probabilidad de ingreso.</p>@endforelse</section><a href="{{ route('panel') }}">Volver</a></main></body></html>
