@@ -28,7 +28,7 @@
 .dwh-field label{display:block;margin-bottom:7px;color:#34516f;font-size:14px;font-weight:750}
 .dwh-field select,.dwh-field input{width:100%;min-height:43px;padding:9px 11px;border:1px solid #cdd9e7;border-radius:9px;background:#fff;color:#233d5b;font:inherit}
 .dwh-field small{display:block;margin-top:7px;color:#74869b;font-size:12px;line-height:1.5}
-.dwh-submit{display:inline-flex;align-items:center;justify-content:center;min-height:43px;margin-top:18px;padding:10px 17px;border:0;border-radius:9px;background:#1761a9;color:#fff;font:700 14px inherit;cursor:pointer}
+.dwh-submit{display:inline-flex;align-items:center;justify-content:center;min-height:43px;margin-top:18px;padding:10px 17px;border:0;border-radius:9px;background:#1761a9;color:#fff;font-family:inherit;font-size:14px;font-weight:700;cursor:pointer}
 .dwh-submit:hover{background:#0d4e8d}
 .dwh-alert{margin:0 0 18px;padding:15px 18px;border:1px solid #f1c8c8;border-radius:12px;background:#fff4f4;color:#9b3030}
 .dwh-alert ul{margin:8px 0 0;padding-left:22px}
