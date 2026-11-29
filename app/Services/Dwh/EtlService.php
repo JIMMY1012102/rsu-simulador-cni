@@ -83,6 +83,7 @@ class EtlService
                         'etl_run_id'=>$runId,'created_at'=>now(),'updated_at'=>now(),
                     ]);
                     $exists ? null : $stats['cargados']++;
+                    $factIntentoId = DB::table('dwh_fact_intentos')->where('intento_origen_id', $i->id)->value('id');
 
                     $answers = DB::table('respuestas_estudiante as re')->join('preguntas as p','p.id','=','re.pregunta_id')
                         ->join('temas as t','t.id','=','p.tema_id')->where('re.intento_id',$i->id)
@@ -95,7 +96,7 @@ class EtlService
                             'carrera_id'=>$careerId,'seccion_id'=>$sectionId,
                             'tema_id'=>DB::table('dwh_dim_tema')->where('tema_origen_id',$a->tema_id)->value('id'),
                             'pregunta_id'=>DB::table('dwh_dim_pregunta')->where('pregunta_origen_id',$a->pid)->value('id'),
-                            'intento_id'=>$i->id,'resultado'=>$a->estado_respuesta,
+                            'intento_id'=>$factIntentoId,'resultado'=>$a->estado_respuesta,
                             'puntaje_obtenido'=>$a->puntaje_obtenido,
                             'tiempo_segundos'=>$a->respondida_en ? Carbon::parse($a->respondida_en)->diffInSeconds(Carbon::parse($i->fecha_inicio)) : null,
                             'etl_run_id'=>$runId,'created_at'=>now(),'updated_at'=>now(),
@@ -138,16 +139,48 @@ class EtlService
     private function carrera(object $i): ?int
     {
         if (!$i->carrera_id || !$i->carrera_nombre) return null;
+
         $date = Carbon::parse($i->fecha_inicio)->toDateString();
-        $id = DB::table('dwh_dim_carrera')->where('carrera_origen_id',$i->carrera_id)
-            ->where('vigente_desde','<=',$date)->where(fn($q)=>$q->whereNull('vigente_hasta')->orWhere('vigente_hasta','>=',$date))->value('id');
-        if ($id) return $id;
-        return DB::table('dwh_dim_carrera')->insertGetId([
-            'carrera_origen_id'=>$i->carrera_id,'carrera_nombre'=>$i->carrera_nombre,
-            'area_postulacion_origen_id'=>$i->area_postulacion_id,
-            'area_postulacion_nombre'=>$i->area_postulacion_nombre,
-            'vigente_desde'=>$date,'vigente_hasta'=>null,'es_actual'=>true,
-            'created_at'=>now(),'updated_at'=>now(),
+        $attributes = [
+            'carrera_nombre' => $i->carrera_nombre,
+            'area_postulacion_origen_id' => $i->area_postulacion_id,
+            'area_postulacion_nombre' => $i->area_postulacion_nombre,
+        ];
+
+        $version = DB::table('dwh_dim_carrera')
+            ->where('carrera_origen_id', $i->carrera_id)
+            ->where('vigente_desde', '<=', $date)
+            ->where(fn ($q) => $q->whereNull('vigente_hasta')->orWhere('vigente_hasta', '>=', $date))
+            ->first();
+
+        if ($version && $version->carrera_nombre === $attributes['carrera_nombre']
+            && $version->area_postulacion_origen_id == $attributes['area_postulacion_origen_id']
+            && $version->area_postulacion_nombre === $attributes['area_postulacion_nombre']) {
+            return (int) $version->id;
+        }
+
+        $current = DB::table('dwh_dim_carrera')->where('carrera_origen_id', $i->carrera_id)
+            ->where('es_actual', true)->orderByDesc('vigente_desde')->first();
+
+        if ($current && $date > $current->vigente_desde) {
+            $previousDay = Carbon::parse($date)->subDay()->toDateString();
+            DB::table('dwh_dim_carrera')->where('id', $current->id)->update([
+                'vigente_hasta' => $previousDay, 'es_actual' => false, 'updated_at' => now(),
+            ]);
+        } elseif ($current && $date <= $current->vigente_desde) {
+            // Un hecho histórico llegó después: conservarlo como versión histórica sin alterar la actual.
+            $nextDay = Carbon::parse($current->vigente_desde)->subDay()->toDateString();
+            return DB::table('dwh_dim_carrera')->insertGetId($attributes + [
+                'carrera_origen_id' => $i->carrera_id, 'vigente_desde' => $date,
+                'vigente_hasta' => $nextDay, 'es_actual' => false,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+
+        return DB::table('dwh_dim_carrera')->insertGetId($attributes + [
+            'carrera_origen_id' => $i->carrera_id, 'vigente_desde' => $date,
+            'vigente_hasta' => null, 'es_actual' => true,
+            'created_at' => now(), 'updated_at' => now(),
         ]);
     }
 
