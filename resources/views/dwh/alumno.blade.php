@@ -46,7 +46,7 @@ $y = $maxPuntaje > $minPuntaje ? 110 - ((($valor - $minPuntaje) / ($maxPuntaje -
 @endforeach
 </svg><p><small>Los puntos rojos indican intentos con respuestas incorrectas; verdes, sin incorrectas registradas.</small></p>
 @endif
-<table><tr><th>Fecha</th><th>Puntaje</th><th>Incorrectas</th></tr>@foreach($evolucion as $e)<tr><td>{{ $e->fecha_fin }}</td><td>{{ $e->puntaje }}</td><td>{{ $e->incorrectas }}</td></tr>@endforeach</table></section><section class="card"><h2>Metas de carrera</h2>@forelse($meta as $m)<p><strong>{{ $m->carrera_nombre }}</strong> · Meta referencial: {{ $m->puntaje_referencial }} ({{ $m->es_simulado ? 'SIMULADO' : 'Fuente: '.$m->fuente }})</p>
+<table><tr><th>Fecha</th><th>Puntaje</th><th>Incorrectas</th></tr>@foreach($evolucion as $e)<tr><td>{{ $e->fecha_fin }}</td><td>{{ $e->puntaje }}</td><td>{{ $e->incorrectas }}</td></tr>@endforeach</table></section><section class="card"><h2>Metas de carrera</h2>@forelse($meta as $m)<p><strong>{{ $m->carrera_nombre }}</strong> · {{ $m->tipo_referencia === 'minimo_reglamento' ? 'Mínimo reglamentario' : 'Puntaje del último ingresante' }} · Proceso {{ $m->proceso_admision ?: 'sin identificar' }} · Referencia: {{ $m->puntaje_referencial }} ({{ $m->es_simulado ? 'SIMULADO' : 'Fuente: '.$m->fuente }})</p>
 @if($m->brecha !== null)
 <p>Tu último puntaje: {{ number_format((float)$ultimoPuntaje,2) }} ·
 @if($m->brecha > 0)Brecha respecto a la meta: {{ number_format($m->brecha,2) }} puntos.
