@@ -60,6 +60,8 @@ button{background:#173f70;color:#fff;border:0;border-radius:8px;padding:11px 18p
 <form method="POST" action="{{ route('dwh.admin.puntajes-ingreso') }}">@csrf
 <div class="grid">
 <div><label for="carrera_origen_id">Carrera</label><select id="carrera_origen_id" name="carrera_origen_id" required @disabled($carreras->isEmpty())><option value="">Selecciona una carrera</option>@foreach($carreras as $c)<option value="{{ $c->carrera_origen_id }}">{{ $c->carrera_nombre }}</option>@endforeach</select></div>
+<div><label for="proceso_admision">Proceso de admisión</label><input id="proceso_admision" name="proceso_admision" type="text" required pattern="[0-9]{4}-(I|II)" placeholder="2027-I" title="Formato: 2027-I o 2027-II"></div>
+<div><label for="tipo_referencia">Tipo de puntaje</label><select id="tipo_referencia" name="tipo_referencia" required><option value="ultimo_ingresante">Puntaje del último ingresante</option><option value="minimo_reglamento">Mínimo establecido por reglamento</option></select></div>
 <div><label for="puntaje_referencial">Puntaje referencial</label><input id="puntaje_referencial" name="puntaje_referencial" type="number" min="0" max="100000" step="0.001" required></div>
 <div><label for="fuente">Fuente verificable / referencia</label><input id="fuente" name="fuente" type="text" maxlength="255" required placeholder="Documento institucional, URL o resolución"></div>
 <div><label for="vigente_desde">Vigente desde</label><input id="vigente_desde" name="vigente_desde" type="date"></div>
@@ -69,7 +71,7 @@ button{background:#173f70;color:#fff;border:0;border-radius:8px;padding:11px 18p
 <button type="submit" @disabled($carreras->isEmpty())>Guardar puntaje referencial</button>
 </form>
 @if($puntajesIngreso->isNotEmpty())
-<h3>Puntajes configurados</h3><table><tr><th>Carrera</th><th>Puntaje</th><th>Fuente</th><th>Vigencia</th><th>Tipo</th></tr>@foreach($puntajesIngreso as $p)<tr><td>{{ $p->carrera_nombre }}</td><td>{{ $p->puntaje_referencial }}</td><td>{{ $p->fuente }}</td><td>{{ $p->vigente_desde ?: 'Sin inicio' }} – {{ $p->vigente_hasta ?: 'Vigente' }}</td><td>{{ $p->es_simulado ? 'SIMULADO' : 'Fuente declarada' }}</td></tr>@endforeach</table>
+<h3>Puntajes configurados</h3><table><tr><th>Carrera</th><th>Proceso</th><th>Referencia</th><th>Puntaje</th><th>Fuente</th><th>Vigencia</th><th>Origen</th></tr>@foreach($puntajesIngreso as $p)<tr><td>{{ $p->carrera_nombre }}</td><td>{{ $p->proceso_admision ?: 'Histórico sin proceso' }}</td><td>{{ ($p->tipo_referencia ?? 'ultimo_ingresante') === 'minimo_reglamento' ? 'Mínimo reglamentario' : 'Último ingresante' }}</td><td>{{ $p->puntaje_referencial }}</td><td>{{ $p->fuente }}</td><td>{{ $p->vigente_desde ?: 'Sin inicio' }} – {{ $p->vigente_hasta ?: 'Vigente' }}</td><td>{{ $p->es_simulado ? 'SIMULADO' : 'Fuente declarada' }}</td></tr>@endforeach</table>
 @endif
 </section>
 <a href="{{ route('panel') }}">Volver</a>
