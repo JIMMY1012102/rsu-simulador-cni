@@ -36,7 +36,7 @@ class AnalyticsService
         // Cada simulacro debe alcanzar el mínimo antes de entrar al cálculo de estabilidad.
         $participacion = DB::table('dwh_fact_respuestas')
             ->select('intento_id')
-            ->whereIn('resultado', ['correcta', 'incorrecta'])
+            ->whereIn('resultado', ['correcta', 'incorrecta', 'doble_marca'])
             ->groupBy('intento_id')
             ->havingRaw('COUNT(*) >= ?', [self::RESPUESTAS_MINIMAS_ESTABILIDAD]);
 
