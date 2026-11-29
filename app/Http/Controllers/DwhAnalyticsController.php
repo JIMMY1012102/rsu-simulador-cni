@@ -93,6 +93,8 @@ class DwhAnalyticsController extends Controller
         $user = Auth::user();
         abort_unless($user && $user->rol === 'docente' && $user->activo, 403);
         $seccion = DB::table('dwh_dim_seccion')->where('seccion_origen_id', $user->seccion_id)->value('id');
+        $umbralVerde = $configuration->get('estabilidad_cv_verde');
+        $umbralAmarillo = max($umbralVerde, $configuration->get('estabilidad_cv_amarillo'));
 
         // La población docente se limita a simulacros de su sección.
         $alumnos = DB::table('dwh_fact_intentos as f')
@@ -134,7 +136,7 @@ class DwhAnalyticsController extends Controller
         $calidad = DB::table('dwh_calidad_preguntas as q')->join('dwh_dim_pregunta as p','p.id','=','q.pregunta_id')
             ->where('q.respuestas_validas','>=',$configuration->get('calidad_min_respuestas'))->select('p.pregunta_origen_id','q.respuestas_validas','q.indice_dificultad','q.indice_discriminacion','q.interpretacion')->limit(100)->get();
         $this->auditar($user, '/analitica/docente');
-        return view('dwh.docente', compact('user','alumnos','calor','calidad'));
+        return view('dwh.docente', compact('user','alumnos','calor','calidad','umbralVerde','umbralAmarillo'));
     }
 
     public function administrador(AnalyticsService $analytics, DwhConfiguration $configuration)
