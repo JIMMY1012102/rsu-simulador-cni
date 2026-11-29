@@ -43,9 +43,12 @@ class EtlService
                         'tema_origen_id' => $p->tema_id, 'nivel' => $p->nivel, 'activa' => (bool) $p->activo,
                     ])
                 );
-                DB::table('simulacros')->orderBy('id')->get(['id','nombre','total_preguntas'])->each(fn ($s) =>
+                DB::table('simulacros')->orderBy('id')->get(['id','nombre','total_preguntas','puntaje_correcta','puntaje_incorrecta','puntaje_blanco'])->each(fn ($s) =>
                     DB::table('dwh_dim_simulacro')->updateOrInsert(['simulacro_origen_id' => $s->id], [
                         'simulacro_nombre' => $s->nombre, 'total_preguntas' => $s->total_preguntas,
+                        'puntaje_correcta' => $s->puntaje_correcta,
+                        'puntaje_incorrecta' => $s->puntaje_incorrecta,
+                        'puntaje_blanco' => $s->puntaje_blanco,
                     ])
                 );
 
