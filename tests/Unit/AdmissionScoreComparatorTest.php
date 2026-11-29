@@ -1,9 +1,9 @@
 <?php
 
-namespace Tests\\Unit;
+namespace Tests\Unit;
 
-use App\\Services\\Dwh\\AdmissionScoreComparator;
-use PHPUnit\\Framework\\TestCase;
+use App\Services\Dwh\AdmissionScoreComparator;
+use PHPUnit\Framework\TestCase;
 
 class AdmissionScoreComparatorTest extends TestCase
 {
