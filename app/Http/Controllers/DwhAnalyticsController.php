@@ -73,8 +73,18 @@ class DwhAnalyticsController extends Controller
         $etl = DB::table('dwh_etl_runs')->orderByDesc('id')->limit(10)->get();
         $auditoria = DB::table('dwh_auditoria')->orderByDesc('consultado_en')->limit(50)->get();
         $planes = DB::table('dwh_planes_estudio')->count();
-        $mejoras = DB::table('dwh_fact_intentos as f')->selectRaw('COUNT(DISTINCT f.alumno_id) total')
-            ->whereExists(function ($q) { $q->selectRaw('1')->from('dwh_fact_intentos as old')->whereColumn('old.alumno_id','f.alumno_id')->whereColumn('old.fecha_fin','<','f.fecha_fin')->whereColumn('old.puntaje','<','f.puntaje'); })->value('total');
+        $mejoras = DB::table('dwh_planes_estudio as p')
+            ->whereNotExists(function ($q) {
+                $q->selectRaw('1')->from('dwh_planes_estudio as newer')
+                    ->whereColumn('newer.alumno_id', 'p.alumno_id')
+                    ->whereColumn('newer.generado_en', '>', 'p.generado_en');
+            })
+            ->whereExists(function ($q) {
+                $q->selectRaw('1')->from('dwh_fact_intentos as posterior')
+                    ->whereColumn('posterior.alumno_id', 'p.alumno_id')
+                    ->whereColumn('posterior.fecha_fin', '>', 'p.generado_en')
+                    ->whereRaw('posterior.puntaje > (SELECT previo.puntaje FROM dwh_fact_intentos previo WHERE previo.alumno_id = p.alumno_id AND previo.fecha_fin <= p.generado_en ORDER BY previo.fecha_fin DESC LIMIT 1)');
+            })->distinct()->count('p.alumno_id');
         $config = $configuration->all();
         $this->auditar($user, '/analitica/admin');
         return view('dwh.admin', compact('user','calidad','etl','auditoria','planes','mejoras','config'));
