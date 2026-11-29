@@ -64,7 +64,7 @@ class DwhAnalyticsController extends Controller
     {
         $user = Auth::user();
         abort_unless($user && $user->rol === 'admin' && $user->activo, 403);
-        $calidad = $analytics->reporteCalidad();
+        $calidad = $analytics->reporteCalidad(false);
         $etl = DB::table('dwh_etl_runs')->orderByDesc('id')->limit(10)->get();
         $auditoria = DB::table('dwh_auditoria')->orderByDesc('consultado_en')->limit(50)->get();
         $planes = DB::table('dwh_planes_estudio')->count();
