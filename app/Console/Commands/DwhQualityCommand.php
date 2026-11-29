@@ -7,12 +7,13 @@ use Illuminate\Console\Command;
 
 class DwhQualityCommand extends Command
 {
-    protected $signature = 'dwh:calidad {--min-respuestas=20}';
+    protected $signature = 'dwh:calidad {--min-respuestas=}';
     protected $description = 'Calcula calidad de datos y métricas básicas de preguntas del DWH';
 
     public function handle(AnalyticsService $analytics): int
     {
-        $minimo = max(1, (int) $this->option('min-respuestas'));
+        $opcion = $this->option('min-respuestas');
+        $minimo = $opcion !== null ? max(1, (int) $opcion) : app(\\App\\Services\\Dwh\\DwhConfiguration::class)->get('calidad_min_respuestas');
         $evaluadas = $analytics->calidadPreguntas($minimo);
         $this->info("Preguntas evaluadas: {$evaluadas} (mínimo de respuestas válidas por pregunta: {$minimo})");
         if ($evaluadas === 0) {
