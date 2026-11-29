@@ -125,6 +125,19 @@ class EtlService
                     }
                 }
             });
+            $summaries = DB::table('dwh_fact_respuestas as r')
+                ->join('dwh_dim_fecha as d', 'd.id', '=', 'r.fecha_id')
+                ->select('d.fecha', 'r.seccion_id', 'r.tema_id')
+                ->selectRaw('COUNT(*) as respuestas, SUM(r.resultado = "incorrecta") as fallas')
+                ->groupBy('d.fecha', 'r.seccion_id', 'r.tema_id')->get();
+            foreach ($summaries as $summary) {
+                DB::table('dwh_resumen_diario')->updateOrInsert(
+                    ['fecha' => $summary->fecha, 'seccion_id' => $summary->seccion_id, 'tema_id' => $summary->tema_id],
+                    ['respuestas' => $summary->respuestas, 'fallas' => $summary->fallas,
+                        'updated_at' => now(), 'created_at' => now()]
+                );
+            }
+
             $lineage = [
                 ['dwh_fact_intentos','intento_origen_id','intentos','id','Identificador natural del intento'],
                 ['dwh_fact_intentos','fecha_id','intentos','fecha_inicio','Lookup por fecha calendario'],
