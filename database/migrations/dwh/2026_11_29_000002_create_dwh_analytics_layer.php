@@ -7,6 +7,35 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration {
     public function up(): void
     {
+        Schema::create('dwh_stg_intentos', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('etl_run_id')->index();
+            $t->unsignedBigInteger('intento_origen_id');
+            $t->json('payload');
+            $t->boolean('procesado')->default(false);
+            $t->dateTime('staged_at');
+            $t->unique(['etl_run_id', 'intento_origen_id'], 'dwh_stg_intento_run_uq');
+        });
+        Schema::create('dwh_alertas_similitud', function (Blueprint $t) {
+            $t->id();
+            $t->unsignedBigInteger('intento_a')->index();
+            $t->unsignedBigInteger('intento_b')->index();
+            $t->unsignedInteger('preguntas_compartidas');
+            $t->decimal('coincidencia_respuestas', 6, 4)->nullable();
+            $t->string('estado', 30)->default('para_revision');
+            $t->boolean('es_simulado')->default(false);
+            $t->dateTime('detectado_en');
+            $t->unique(['intento_a', 'intento_b'], 'dwh_similitud_pair_uq');
+        });
+        Schema::create('dwh_benchmark_consultas', function (Blueprint $t) {
+            $t->id();
+            $t->string('consulta', 120);
+            $t->string('origen', 20);
+            $t->decimal('duracion_ms', 12, 3);
+            $t->unsignedInteger('filas_resultado')->default(0);
+            $t->string('version', 80)->nullable();
+            $t->dateTime('medido_en');
+        });
         Schema::create('dwh_planes_estudio', function (Blueprint $t) {
             $t->id();
             $t->unsignedBigInteger('alumno_id')->index();
@@ -97,7 +126,7 @@ return new class extends Migration {
 
     public function down(): void
     {
-        foreach (['dwh_resumen_diario','dwh_linaje','dwh_reportes_calidad','dwh_calidad_preguntas','dwh_config_puntajes_ingreso','dwh_eventos_estabilidad','dwh_plan_detalles','dwh_planes_estudio'] as $table) {
+        foreach (['dwh_benchmark_consultas','dwh_alertas_similitud','dwh_stg_intentos','dwh_resumen_diario','dwh_linaje','dwh_reportes_calidad','dwh_calidad_preguntas','dwh_config_puntajes_ingreso','dwh_eventos_estabilidad','dwh_plan_detalles','dwh_planes_estudio'] as $table) {
             Schema::dropIfExists($table);
         }
     }
