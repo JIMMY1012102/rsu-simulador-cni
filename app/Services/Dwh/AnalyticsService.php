@@ -7,11 +7,22 @@ use InvalidArgumentException;
 
 class AnalyticsService
 {
+    public const RESPUESTAS_MINIMAS_ESTABILIDAD = 30;
+
     public function estabilidad(int $usuarioId, ?int $seccionId = null): array
     {
         $alumno = DB::table('dwh_dim_alumno')->where('usuario_origen_id', $usuarioId)->first();
+        $base = [
+            'semaforo' => 'gris',
+            'variacion' => null,
+            'promedio' => null,
+            'simulacros' => 0,
+            'respuestas_minimas' => self::RESPUESTAS_MINIMAS_ESTABILIDAD,
+            'eventos' => collect(),
+        ];
+
         if (!$alumno) {
-            return ['semaforo' => 'gris', 'variacion' => null, 'promedio' => null, 'simulacros' => 0, 'eventos' => collect()];
+            return $base;
         }
 
         $events = DB::table('dwh_eventos_estabilidad')
@@ -19,9 +30,22 @@ class AnalyticsService
             ->orderByDesc('detectado_en')
             ->limit(10)
             ->get();
+        $base['eventos'] = $events;
 
-        // El CV solo compara simulacros con la misma escala de puntuación.
+        // Solo son válidos los intentos con al menos 30 respuestas efectivamente contestadas.
+        // Las preguntas en blanco no participan en este conteo.
+        $participacion = DB::table('dwh_fact_respuestas')
+            ->select('intento_id')
+            ->selectRaw("SUM(CASE WHEN resultado IN ('correcta', 'incorrecta', 'doble_marca') THEN 1 ELSE 0 END) AS contestadas")
+            ->groupBy('intento_id')
+            ->havingRaw(
+                "SUM(CASE WHEN resultado IN ('correcta', 'incorrecta', 'doble_marca') THEN 1 ELSE 0 END) >= ?",
+                [self::RESPUESTAS_MINIMAS_ESTABILIDAD]
+            );
+
+        // El CV solo compara simulacros válidos y con exactamente la misma escala.
         $escala = DB::table('dwh_fact_intentos as f')
+            ->joinSub($participacion, 'p', fn ($join) => $join->on('p.intento_id', '=', 'f.id'))
             ->join('dwh_dim_simulacro as s', 's.id', '=', 'f.simulacro_id')
             ->where('f.alumno_id', $alumno->id)
             ->where('f.tipo', 'simulacro')
@@ -43,10 +67,11 @@ class AnalyticsService
             || $escala->puntaje_incorrecta === null
             || $escala->puntaje_blanco === null
         ) {
-            return ['semaforo' => 'gris', 'variacion' => null, 'promedio' => null, 'simulacros' => 0, 'eventos' => $events];
+            return $base;
         }
 
         $scores = DB::table('dwh_fact_intentos as f')
+            ->joinSub($participacion, 'p', fn ($join) => $join->on('p.intento_id', '=', 'f.id'))
             ->join('dwh_dim_simulacro as s', 's.id', '=', 'f.simulacro_id')
             ->where('f.alumno_id', $alumno->id)
             ->where('f.tipo', 'simulacro')
@@ -63,20 +88,17 @@ class AnalyticsService
             ->reverse()
             ->values();
 
+        $base['simulacros'] = $scores->count();
+        $base['promedio'] = $scores->isNotEmpty() ? round((float) $scores->avg(), 3) : null;
+
         if ($scores->count() < 3) {
-            return [
-                'semaforo' => 'gris',
-                'variacion' => null,
-                'promedio' => $scores->isNotEmpty() ? round((float) $scores->avg(), 3) : null,
-                'simulacros' => $scores->count(),
-                'eventos' => $events,
-            ];
+            return $base;
         }
 
         $avg = (float) $scores->avg();
         // El coeficiente de variación no es interpretable con media cero o negativa.
         if ($avg <= 0) {
-            return ['semaforo' => 'gris', 'variacion' => null, 'promedio' => round($avg, 3), 'simulacros' => $scores->count(), 'eventos' => $events];
+            return $base;
         }
 
         $std = sqrt($scores->reduce(fn ($carry, $v) => $carry + (((float) $v - $avg) ** 2), 0) / $scores->count());
@@ -84,9 +106,11 @@ class AnalyticsService
         $config = app(DwhConfiguration::class);
         $verde = $config->get('estabilidad_cv_verde');
         $amarillo = max($verde, $config->get('estabilidad_cv_amarillo'));
-        $signal = $this->clasificarSemaforo($cv, $verde, $amarillo);
 
-        return ['semaforo' => $signal, 'variacion' => round($cv, 2), 'promedio' => round($avg, 3), 'simulacros' => $scores->count(), 'eventos' => $events];
+        $base['semaforo'] = $this->clasificarSemaforo($cv, $verde, $amarillo);
+        $base['variacion'] = round($cv, 2);
+
+        return $base;
     }
 
     /**
@@ -108,13 +132,19 @@ class AnalyticsService
         return DB::table('dwh_fact_respuestas as r')
             ->join('dwh_dim_tema as t', 't.id', '=', 'r.tema_id')
             ->where('r.alumno_id', $alumnoId)
-            ->when($seccionId, fn ($q) => $q->where('r.seccion_id', $seccionId))
+            ->whereIn('r.resultado', ['correcta', 'incorrecta'])
+            ->when($seccionId !== null, fn ($q) => $q->where('r.seccion_id', $seccionId))
             ->select('t.id', 't.tema_nombre')
             ->selectRaw('COUNT(*) as respuestas')
             ->selectRaw("SUM(CASE WHEN r.resultado = 'incorrecta' THEN 1 ELSE 0 END) as fallas")
+            ->selectRaw("SUM(CASE WHEN r.resultado = 'incorrecta' THEN ABS(COALESCE(r.puntaje_obtenido, 0)) ELSE 0 END) as puntos_perdidos")
             ->selectRaw("SUM(CASE WHEN r.resultado = 'incorrecta' THEN 1 ELSE 0 END) / NULLIF(COUNT(*),0) as tasa_falla")
-            ->groupBy('t.id', 't.tema_nombre')->havingRaw('COUNT(*) >= 3')
-            ->orderByDesc('tasa_falla')->limit(20)->get();
+            ->groupBy('t.id', 't.tema_nombre')
+            ->havingRaw('COUNT(*) >= 3')
+            ->orderByDesc('puntos_perdidos')
+            ->orderByDesc('tasa_falla')
+            ->limit(20)
+            ->get();
     }
 
     /**
@@ -228,19 +258,88 @@ class AnalyticsService
     public function calidadPreguntas(?int $minimo = null): int
     {
         $minimo = max(1, $minimo ?? app(DwhConfiguration::class)->get('calidad_min_respuestas'));
-        $rows = DB::table('dwh_fact_respuestas')->whereIn('resultado', ['correcta', 'incorrecta'])->select('pregunta_id')
-            ->selectRaw('COUNT(*) as n')
-            ->selectRaw("AVG(CASE WHEN resultado = 'incorrecta' THEN 1.0 ELSE 0.0 END) as dificultad")
-            ->groupBy('pregunta_id')->havingRaw('COUNT(*) >= ?', [$minimo])->get();
-        foreach ($rows as $r) {
-            DB::table('dwh_calidad_preguntas')->updateOrInsert(['pregunta_id' => $r->pregunta_id], [
-                'respuestas_validas' => $r->n, 'indice_dificultad' => $r->dificultad,
-                'indice_discriminacion' => null,
-                'interpretacion' => $r->dificultad >= .7 ? 'dificil' : ($r->dificultad <= .3 ? 'facil' : 'media'),
-                'calculado_en' => now(), 'updated_at' => now(), 'created_at' => now(),
+
+        // El índice de discriminación es una correlación punto-biserial:
+        // respuesta correcta (1) / incorrecta (0) contra el puntaje del intento
+        // excluyendo el puntaje de la propia pregunta (corrección parte-todo).
+        $answers = DB::table('dwh_fact_respuestas as r')
+            ->join('dwh_fact_intentos as f', 'f.id', '=', 'r.intento_id')
+            ->whereIn('r.resultado', ['correcta', 'incorrecta'])
+            ->whereNotNull('r.puntaje_obtenido')
+            ->whereNotNull('f.puntaje')
+            ->get([
+                'r.pregunta_id',
+                'r.resultado',
+                'r.puntaje_obtenido',
+                'f.puntaje as puntaje_total',
             ]);
+
+        $groups = $answers->groupBy('pregunta_id');
+        $actualizadas = 0;
+
+        foreach ($groups as $preguntaId => $items) {
+            $n = $items->count();
+            if ($n < $minimo) {
+                continue;
+            }
+
+            $correctas = $items->where('resultado', 'correcta');
+            $incorrectas = $items->where('resultado', 'incorrecta');
+            $p = $correctas->count() / $n;
+            $q = $incorrectas->count() / $n;
+            $dificultad = $q;
+
+            $correctedScores = $items->map(fn ($item) =>
+                (float) $item->puntaje_total - (float) $item->puntaje_obtenido
+            );
+            $mean = (float) $correctedScores->avg();
+            $variance = $correctedScores->reduce(
+                fn ($sum, $value) => $sum + (((float) $value - $mean) ** 2),
+                0
+            ) / $n;
+            $std = sqrt($variance);
+
+            $discriminacion = null;
+            if ($correctas->isNotEmpty() && $incorrectas->isNotEmpty() && $std > 0) {
+                $meanCorrectas = $correctas->avg(fn ($item) =>
+                    (float) $item->puntaje_total - (float) $item->puntaje_obtenido
+                );
+                $meanIncorrectas = $incorrectas->avg(fn ($item) =>
+                    (float) $item->puntaje_total - (float) $item->puntaje_obtenido
+                );
+                $discriminacion = max(-1, min(1,
+                    (($meanCorrectas - $meanIncorrectas) / $std) * sqrt($p * $q)
+                ));
+            }
+
+            DB::table('dwh_calidad_preguntas')->updateOrInsert(
+                ['pregunta_id' => $preguntaId],
+                [
+                    'respuestas_validas' => $n,
+                    'indice_dificultad' => round($dificultad, 4),
+                    'indice_discriminacion' => $discriminacion !== null ? round($discriminacion, 4) : null,
+                    'interpretacion' => $dificultad >= .7 ? 'dificil' : ($dificultad <= .3 ? 'facil' : 'media'),
+                    'calculado_en' => now(),
+                    'updated_at' => now(),
+                    'created_at' => now(),
+                ]
+            );
+            $actualizadas++;
         }
-        return $rows->count();
+
+        // Las preguntas que dejaron de cumplir el mínimo no conservan indicadores antiguos.
+        DB::table('dwh_calidad_preguntas')
+            ->whereNotIn('pregunta_id', $groups->filter(fn ($items) => $items->count() >= $minimo)->keys()->all())
+            ->update([
+                'respuestas_validas' => 0,
+                'indice_dificultad' => null,
+                'indice_discriminacion' => null,
+                'interpretacion' => 'insuficiente',
+                'calculado_en' => now(),
+                'updated_at' => now(),
+            ]);
+
+        return $actualizadas;
     }
 
     /**
