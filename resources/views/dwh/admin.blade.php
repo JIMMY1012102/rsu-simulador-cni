@@ -31,14 +31,14 @@ button{background:#173f70;color:#fff;border:0;border-radius:8px;padding:11px 18p
 <div class="grid"><div><label for="calidad_min_respuestas">Mínimo de respuestas válidas por pregunta</label>
 <select id="calidad_min_respuestas" name="calidad_min_respuestas">
 @foreach([10,20,30,50] as $v)<option value="{{ $v }}" @selected((int)old('calidad_min_respuestas',$config['calidad_min_respuestas'])===$v)>{{ $v }} respuestas</option>@endforeach
-</select><p class="muted">Solo cuenta respuestas correctas e incorrectas. No calcula discriminación psicométrica.</p></div></div>
+</select><p class="muted">Solo cuenta respuestas correctas e incorrectas. La discriminación se estima mediante correlación punto-biserial corregida y debe interpretarse como indicador exploratorio.</p></div></div>
 </details>
 <details>
 <summary>Semáforo de estabilidad</summary>
 <div class="grid">
 <div><label for="estabilidad_cv_verde">Variación máxima para verde</label><select id="estabilidad_cv_verde" name="estabilidad_cv_verde">@foreach([5,10,15] as $v)<option value="{{ $v }}" @selected((int)old('estabilidad_cv_verde',$config['estabilidad_cv_verde'])===$v)>{{ $v }}%</option>@endforeach</select></div>
 <div><label for="estabilidad_cv_amarillo">Variación máxima para amarillo</label><select id="estabilidad_cv_amarillo" name="estabilidad_cv_amarillo">@foreach([15,20,25,30] as $v)<option value="{{ $v }}" @selected((int)old('estabilidad_cv_amarillo',$config['estabilidad_cv_amarillo'])===$v)>{{ $v }}%</option>@endforeach</select></div>
-</div><p class="muted">Por encima del umbral amarillo se muestra rojo. Con menos de 3 intentos se mantiene gris.</p>
+</div><p class="muted">Por encima del umbral amarillo se muestra rojo. Para estabilidad se exigen 3 simulacros comparables, cada uno con al menos 30 respuestas contestadas; los intentos de menor participación siguen contando en participación, no en el CV.</p>
 </details>
 <details>
 <summary>Detección de caídas bruscas</summary>
@@ -47,6 +47,8 @@ button{background:#173f70;color:#fff;border:0;border-radius:8px;padding:11px 18p
 <button type="submit">Guardar configuración</button>
 </form>
 </section>
+
+<section class="card"><h2>Accesos y política de enmascaramiento</h2><table><tr><th>Rol</th><th>Acceso analítico</th><th>Identificación</th></tr><tr><td>Estudiante</td><td>Solo su propio progreso, temas y planes</td><td>Datos propios</td></tr><tr><td>Docente</td><td>Alumnos y métricas de su sección</td><td>Código de alumno enmascarado</td></tr><tr><td>Administrador</td><td>Gobierno DWH, calidad, ETL, auditoría y OLAP</td><td>Acceso administrativo auditado</td></tr></table><p class="muted">Las rutas validan rol y cuenta activa. Las vistas docentes no exponen nombres ni usuarios; los accesos analíticos se registran en auditoría.</p></section>
 
 <section class="card"><h2>Calidad de datos</h2><table><tr><th>Tabla</th><th>Regla</th><th>Afectados</th></tr>@foreach($calidad as $c)<tr><td>{{ $c['tabla'] }}</td><td>{{ $c['regla'] }}</td><td>{{ $c['afectados'] }}</td></tr>@endforeach</table></section>
 <section class="card"><h2>Procesos ETL</h2><table><tr><th>Corrida</th><th>Estado</th><th>Cargados</th><th>Duplicados</th><th>Rechazados</th><th>Inicio</th></tr>@foreach($etl as $e)<tr><td>{{ $e->id }}</td><td>{{ $e->estado }}</td><td>{{ $e->registros_cargados }}</td><td>{{ $e->duplicados }}</td><td>{{ $e->rechazados }}</td><td>{{ $e->iniciado_en }}</td></tr>@endforeach</table></section>
