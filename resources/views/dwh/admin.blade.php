@@ -20,7 +20,7 @@ button{background:#173f70;color:#fff;border:0;border-radius:8px;padding:11px 18p
 @if(session('status'))<p class="success">{{ session('status') }}</p>@endif
 @if($errors->any())<div class="card error"><strong>Revisa la configuración:</strong><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 
-<section class="card"><h2>Métricas globales</h2><p>Planes generados: {{ $planes }} · Alumnos con mejora observada: {{ $mejoras }}</p><p class="muted">La mejora observada compara puntajes históricos de intentos; no demuestra causalidad del plan PSO.</p></section>
+<section class="card"><h2>Métricas globales</h2><p>Planes generados: {{ $planes }} · Alumnos con mejora observada: {{ $mejoras }}</p><p class="muted">Se cuenta un alumno cuando su primer simulacro posterior a su plan más reciente supera su último simulacro previo, comparando únicamente intentos con la misma escala de puntuación. Es una asociación temporal y no demuestra causalidad del plan PSO.</p></section>
 
 <section class="card">
 <h2>Instalador rápido · Configuración analítica</h2>
