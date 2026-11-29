@@ -42,7 +42,7 @@ class DwhAnalyticsController extends Controller
         return redirect()->route('dwh.alumno')->with('status', 'Plan '.$id.' generado con PSO.');
     }
 
-    public function docente()
+    public function docente(DwhConfiguration $configuration)
     {
         $user = Auth::user();
         abort_unless($user && $user->rol === 'docente' && $user->activo, 403);
@@ -51,7 +51,8 @@ class DwhAnalyticsController extends Controller
             ->where('f.seccion_id', $seccion ?? -1)->select('a.id','a.codigo_mascarado')
             ->selectRaw('COUNT(*) simulacros, AVG(f.puntaje) promedio, STDDEV_POP(f.puntaje) dispersion')
             ->groupBy('a.id','a.codigo_mascarado')->get()->map(function ($a) {
-                $a->riesgo = $a->simulacros < 3 ? 'gris' : (((float) $a->promedio > 0 && ((float) $a->dispersion / (float) $a->promedio) > .20) ? 'rojo' : 'estable');
+                $limiteRiesgo = app(DwhConfiguration::class)->get('estabilidad_cv_amarillo') / 100;
+                $a->riesgo = $a->simulacros < 3 ? 'gris' : (((float) $a->promedio > 0 && ((float) $a->dispersion / abs((float) $a->promedio)) > $limiteRiesgo) ? 'rojo' : 'estable');
                 return $a;
             });
         $calor = DB::table('dwh_fact_respuestas as r')->join('dwh_dim_tema as t','t.id','=','r.tema_id')
@@ -59,7 +60,7 @@ class DwhAnalyticsController extends Controller
             ->selectRaw('SUM(r.resultado = "incorrecta") fallas, COUNT(*) respuestas')
             ->groupBy('t.tema_nombre')->orderByDesc('fallas')->get();
         $calidad = DB::table('dwh_calidad_preguntas as q')->join('dwh_dim_pregunta as p','p.id','=','q.pregunta_id')
-            ->where('q.respuestas_validas','>=',20)->select('p.pregunta_origen_id','q.respuestas_validas','q.indice_dificultad','q.indice_discriminacion','q.interpretacion')->limit(100)->get();
+            ->where('q.respuestas_validas','>=',$configuration->get('calidad_min_respuestas'))->select('p.pregunta_origen_id','q.respuestas_validas','q.indice_dificultad','q.indice_discriminacion','q.interpretacion')->limit(100)->get();
         $this->auditar($user, '/analitica/docente');
         return view('dwh.docente', compact('user','alumnos','calor','calidad'));
     }
