@@ -132,7 +132,7 @@ class AnalyticsService
         return $rows->count();
     }
 
-    public function reporteCalidad(): array
+    public function reporteCalidad(bool $persistir = true): array
     {
         $checks = [
             ['dwh_fact_intentos', 'alumno_nulo', DB::table('dwh_fact_intentos')->whereNull('alumno_id')->count()],
@@ -142,7 +142,7 @@ class AnalyticsService
             ['dwh_fact_respuestas', 'puntaje_respuesta_fuera_rango', DB::table('dwh_fact_respuestas')->where('puntaje_obtenido', '<', 0)->count()],
         ];
         foreach ($checks as [$table, $rule, $count]) {
-            DB::table('dwh_reportes_calidad')->insert([
+            if ($persistir) DB::table('dwh_reportes_calidad')->insert([
                 'regla' => $rule, 'tabla_dwh' => $table, 'registros_afectados' => $count,
                 'detalle' => 'Validación automática de calidad DWH.', 'generado_en' => now(),
             ]);
