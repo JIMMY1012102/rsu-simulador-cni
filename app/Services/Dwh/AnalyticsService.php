@@ -531,11 +531,91 @@ class AnalyticsService
     public function olap(string $operacion)
     {
         return match ($operacion) {
-            'drill-down' => DB::table('dwh_fact_respuestas as r')->leftJoin('dwh_dim_carrera as c','c.id','=','r.carrera_id')->leftJoin('dwh_dim_seccion as s','s.id','=','r.seccion_id')->join('dwh_dim_tema as t','t.id','=','r.tema_id')->whereIn('r.resultado',['correcta','incorrecta'])->select('c.carrera_nombre','s.seccion_nombre','t.tema_nombre')->selectRaw('COUNT(*) respuestas, SUM(r.resultado = "incorrecta") fallas, SUM(CASE WHEN r.resultado = "incorrecta" AND r.puntaje_obtenido < 0 THEN ABS(r.puntaje_obtenido) ELSE 0 END) puntos_perdidos')->groupBy('c.carrera_nombre','s.seccion_nombre','t.tema_nombre')->orderBy('c.carrera_nombre')->orderBy('s.seccion_nombre')->orderBy('t.tema_nombre')->limit(500)->get(),
-            'roll-up' => DB::table('dwh_fact_intentos as f')->join('dwh_dim_fecha as d','d.id','=','f.fecha_id')->select('d.anio','d.mes')->selectRaw('COUNT(*) intentos, AVG(f.puntaje) promedio')->groupBy('d.anio','d.mes')->orderBy('d.anio')->orderBy('d.mes')->get(),
-            'slice' => DB::table('dwh_fact_intentos as f')->join('dwh_dim_fecha as d','d.id','=','f.fecha_id')->where('d.anio', now()->year)->select('d.fecha')->selectRaw('COUNT(*) intentos, AVG(f.puntaje) promedio')->groupBy('d.fecha')->get(),
-            'dice' => DB::table('dwh_fact_respuestas as r')->join('dwh_dim_tema as t','t.id','=','r.tema_id')->join('dwh_dim_seccion as s','s.id','=','r.seccion_id')->select('s.seccion_nombre','t.tema_nombre')->selectRaw('COUNT(*) respuestas')->groupBy('s.seccion_nombre','t.tema_nombre')->havingRaw('COUNT(*) >= 2')->limit(100)->get(),
-            'pivot' => DB::table('dwh_fact_respuestas as r')->join('dwh_dim_tema as t','t.id','=','r.tema_id')->select('t.tema_nombre')->selectRaw('SUM(r.resultado = "correcta") correctas, SUM(r.resultado = "incorrecta") incorrectas')->groupBy('t.tema_nombre')->limit(100)->get(),
+            'drill-down' => DB::table('dwh_fact_respuestas as r')
+                ->leftJoin('dwh_dim_carrera as c', 'c.id', '=', 'r.carrera_id')
+                ->leftJoin('dwh_dim_seccion as s', 's.id', '=', 'r.seccion_id')
+                ->join('dwh_dim_tema as t', 't.id', '=', 'r.tema_id')
+                ->whereIn('r.resultado', ['correcta', 'incorrecta'])
+                ->selectRaw("
+                    COALESCE(c.carrera_nombre, 'Sin carrera asignada') as carrera,
+                    COALESCE(s.seccion_nombre, 'Sin sección asignada') as salon,
+                    t.tema_nombre
+                ")
+                ->selectRaw('
+                    COUNT(*) as respuestas,
+                    SUM(r.resultado = "incorrecta") as fallas,
+                    SUM(
+                        CASE
+                            WHEN r.resultado = "incorrecta"
+                            AND r.puntaje_obtenido < 0
+                            THEN ABS(r.puntaje_obtenido)
+                            ELSE 0
+                        END
+                    ) as puntos_perdidos
+                ')
+                ->groupByRaw("
+                    COALESCE(c.carrera_nombre, 'Sin carrera asignada'),
+                    COALESCE(s.seccion_nombre, 'Sin sección asignada'),
+                    t.tema_nombre
+                ")
+                ->orderBy('carrera')
+                ->orderBy('salon')
+                ->orderBy('t.tema_nombre')
+                ->limit(500)
+                ->get(),
+
+            'roll-up' => DB::table('dwh_fact_intentos as f')
+                ->join('dwh_dim_fecha as d', 'd.id', '=', 'f.fecha_id')
+                ->select('d.anio', 'd.mes')
+                ->selectRaw('COUNT(*) intentos, AVG(f.puntaje) promedio')
+                ->groupBy('d.anio', 'd.mes')
+                ->orderBy('d.anio')
+                ->orderBy('d.mes')
+                ->get(),
+
+            'slice' => DB::table('dwh_fact_intentos as f')
+                ->join('dwh_dim_fecha as d', 'd.id', '=', 'f.fecha_id')
+                ->where('d.anio', now()->year)
+                ->select('d.fecha')
+                ->selectRaw('COUNT(*) intentos, AVG(f.puntaje) promedio')
+                ->groupBy('d.fecha')
+                ->get(),
+
+            'dice' => DB::table('dwh_fact_respuestas as r')
+                ->leftJoin('dwh_dim_carrera as c', 'c.id', '=', 'r.carrera_id')
+                ->leftJoin('dwh_dim_seccion as s', 's.id', '=', 'r.seccion_id')
+                ->join('dwh_dim_tema as t', 't.id', '=', 'r.tema_id')
+                ->whereIn('r.resultado', ['correcta', 'incorrecta'])
+                ->selectRaw("
+                    COALESCE(c.carrera_nombre, 'Sin carrera asignada') as carrera,
+                    COALESCE(s.seccion_nombre, 'Sin sección asignada') as salon,
+                    t.tema_nombre
+                ")
+                ->selectRaw('
+                    COUNT(*) as respuestas,
+                    SUM(r.resultado = "incorrecta") as fallas
+                ')
+                ->groupByRaw("
+                    COALESCE(c.carrera_nombre, 'Sin carrera asignada'),
+                    COALESCE(s.seccion_nombre, 'Sin sección asignada'),
+                    t.tema_nombre
+                ")
+                ->orderBy('carrera')
+                ->orderBy('salon')
+                ->limit(100)
+                ->get(),
+
+            'pivot' => DB::table('dwh_fact_respuestas as r')
+                ->join('dwh_dim_tema as t', 't.id', '=', 'r.tema_id')
+                ->select('t.tema_nombre')
+                ->selectRaw('
+                    SUM(r.resultado = "correcta") correctas,
+                    SUM(r.resultado = "incorrecta") incorrectas
+                ')
+                ->groupBy('t.tema_nombre')
+                ->limit(100)
+                ->get(),
+
             default => throw new InvalidArgumentException('Operación OLAP no válida.'),
         };
     }
