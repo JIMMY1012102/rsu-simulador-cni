@@ -32,7 +32,7 @@ class AnalyticsService
             ->get();
         $base['eventos'] = $events;
 
-        // Solo cuentan respuestas efectivamente contestadas (correctas o incorrectas).
+        // Solo cuentan respuestas contestadas: correctas, incorrectas o doble marca; los blancos se excluyen.
         // Cada simulacro debe alcanzar el mínimo antes de entrar al cálculo de estabilidad.
         $participacion = DB::table('dwh_fact_respuestas')
             ->select('intento_id')
