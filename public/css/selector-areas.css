@@ -231,8 +231,8 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    min-height: clamp(162px, 23svh, 240px);
-    padding: 39px 12px 11px;
+    min-height: clamp(220px, 30svh, 285px);
+    padding: 39px 12px 12px;
     margin-top: -15px;
     border-radius: 44% 44% 20px 20px / 24px 24px 20px 20px;
     background: linear-gradient(180deg, var(--panel-primario), var(--panel-secundario));
@@ -285,6 +285,45 @@
     font-size: clamp(.8rem, 1.12vw, 1.1rem);
     line-height: 1.18;
     text-wrap: pretty;
+}
+
+.area-opcion__carrera-label {
+    display: block;
+    width: 100%;
+    margin: 2px 0 5px;
+    color: #fff;
+    font-size: clamp(.68rem, .8vw, .78rem);
+    font-weight: 750;
+    line-height: 1.1;
+}
+
+.area-opcion__carrera {
+    display: block;
+    width: 100%;
+    max-width: 250px;
+    min-height: 36px;
+    padding: 6px 9px;
+    border: 1px solid #ffffffd9;
+    border-radius: 9px;
+    color: #15365c;
+    background: #fff;
+    font: inherit;
+    font-size: clamp(.68rem, .78vw, .76rem);
+    font-weight: 650;
+}
+
+.area-opcion__carrera:focus-visible {
+    outline: 3px solid #062654;
+    outline-offset: 2px;
+}
+
+.area-opcion__error {
+    display: block;
+    max-width: 100%;
+    margin-top: 4px;
+    color: #fff;
+    font-size: .68rem;
+    font-weight: 750;
 }
 
 .area-opcion__seleccionar {
@@ -349,7 +388,7 @@
     .selector-page__encabezado h1 { font-size: clamp(2.2rem, 3.85vw, 3.3rem); }
     .selector-page__subtitulo { font-size: 1.08rem; }
     .area-opcion { height: clamp(340px, 63svh, 440px); }
-    .area-opcion__info { min-height: 165px; padding: 33px 9px 8px; }
+    .area-opcion__info { min-height: 220px; padding: 33px 9px 8px; }
     .area-opcion__icono { width: 55px; height: 55px; top: -27px; }
     .area-opcion__info h2 { min-height: auto; font-size: clamp(1.05rem, 1.68vw, 1.38rem); }
     .area-opcion__descripcion { min-height: auto; font-size: clamp(.78rem, 1.06vw, .97rem); margin-bottom: 6px; }
@@ -370,7 +409,7 @@
     }
 
     .area-opcion { height: 530px; }
-    .area-opcion__info { min-height: 222px; }
+    .area-opcion__info { min-height: 245px; }
     .area-opcion__info h2 { font-size: clamp(1.24rem, 2.3vw, 1.7rem); }
     .area-opcion__descripcion { font-size: .98rem; }
 }
@@ -385,7 +424,7 @@
     .selector-page__encabezado h1 { font-size: clamp(2rem, 6vw, 3.2rem); }
     .selector-page__subtitulo { font-size: 1rem; }
     .area-opcion { height: 490px; }
-    .area-opcion__info { min-height: 215px; }
+    .area-opcion__info { min-height: 245px; }
     .area-opcion__info h2 { font-size: clamp(1.25rem, 3.2vw, 1.64rem); }
     .area-opcion__descripcion { font-size: .95rem; }
 }
@@ -401,7 +440,7 @@
 
     .area-opcion { height: 455px; }
     .area-opcion__info {
-        min-height: 195px;
+        min-height: 225px;
         padding: 33px 17px 12px;
     }
 
