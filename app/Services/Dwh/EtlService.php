@@ -63,6 +63,10 @@ class EtlService
 
                 foreach ($attempts as $i) {
                     $stats['leidos']++;
+                    DB::table('dwh_stg_intentos')->updateOrInsert(
+                        ['etl_run_id' => $runId, 'intento_origen_id' => $i->id],
+                        ['payload' => json_encode($i), 'procesado' => false, 'staged_at' => now()]
+                    );
                     if (!$i->fecha_inicio || !$i->usuario_id) {
                         $this->rechazar($runId, 'intentos', $i->id, 'campos_obligatorios', 'Intento sin fecha o alumno.');
                         $stats['rechazados']++; continue;
@@ -85,6 +89,22 @@ class EtlService
                     $exists ? null : $stats['cargados']++;
                     $factIntentoId = DB::table('dwh_fact_intentos')->where('intento_origen_id', $i->id)->value('id');
 
+                    $previous = DB::table('dwh_fact_intentos')->where('alumno_id', $alumnoId)
+                        ->where('id', '<>', $factIntentoId)->whereNotNull('puntaje')
+                        ->where('fecha_fin', '<', $i->fecha_fin)->orderByDesc('fecha_fin')->first();
+                    if ($previous && (float) $previous->puntaje > 0
+                        && (float) $i->puntaje_total <= (float) $previous->puntaje * 0.80) {
+                        $variation = (((float) $i->puntaje_total - (float) $previous->puntaje) / abs((float) $previous->puntaje)) * 100;
+                        DB::table('dwh_eventos_estabilidad')->insert([
+                            'alumno_id' => $alumnoId, 'intento_origen_id' => $i->id,
+                            'puntaje_anterior' => $previous->puntaje, 'puntaje_actual' => $i->puntaje_total,
+                            'variacion_porcentual' => round($variation, 3), 'semaforo' => 'rojo',
+                            'detectado_en' => now(), 'es_simulado' => false, 'created_at' => now(), 'updated_at' => now(),
+                        ]);
+                    }
+                    DB::table('dwh_stg_intentos')->where('etl_run_id', $runId)
+                        ->where('intento_origen_id', $i->id)->update(['procesado' => true]);
+
                     $answers = DB::table('respuestas_estudiante as re')->join('preguntas as p','p.id','=','re.pregunta_id')
                         ->join('temas as t','t.id','=','p.tema_id')->where('re.intento_id',$i->id)
                         ->select('re.*','p.tema_id','p.id as pid')->get();
@@ -105,6 +125,23 @@ class EtlService
                     }
                 }
             });
+            $lineage = [
+                ['dwh_fact_intentos','intento_origen_id','intentos','id','Identificador natural del intento'],
+                ['dwh_fact_intentos','fecha_id','intentos','fecha_inicio','Lookup por fecha calendario'],
+                ['dwh_fact_intentos','puntaje','intentos','puntaje_total','Copia de puntaje calculado del intento'],
+                ['dwh_fact_intentos','alumno_id','usuarios','id','Lookup de dimensión alumno seudonimizada'],
+                ['dwh_fact_respuestas','respuesta_origen_id','respuestas_estudiante','id','Identificador natural de respuesta'],
+                ['dwh_fact_respuestas','resultado','respuestas_estudiante','estado_respuesta','Estado de respuesta del simulador'],
+                ['dwh_fact_respuestas','tema_id','preguntas','tema_id','Lookup de dimensión tema'],
+            ];
+            foreach ($lineage as [$destTable, $destColumn, $sourceTable, $sourceColumn, $rule]) {
+                DB::table('dwh_linaje')->insert([
+                    'tabla_destino' => $destTable, 'columna_destino' => $destColumn,
+                    'tabla_origen' => $sourceTable, 'columna_origen' => $sourceColumn,
+                    'regla_transformacion' => $rule, 'etl_run_id' => $runId,
+                    'created_at' => now(), 'updated_at' => now(),
+                ]);
+            }
             DB::table('dwh_etl_runs')->where('id',$runId)->update([
                 'estado'=>'completado','finalizado_en'=>now(),'registros_leidos'=>$stats['leidos'],
                 'registros_cargados'=>$stats['cargados'],'duplicados'=>$stats['duplicados'],
