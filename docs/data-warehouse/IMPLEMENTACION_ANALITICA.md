@@ -57,3 +57,4 @@ Consultar `DICCIONARIO_DATOS.md` para grano, medidas, mapeos, índices y límite
 - Los planes nuevos guardan 61 valores de convergencia (estado inicial + 60 iteraciones) y una comparación de la función objetivo PSO frente a una asignación proporcional voraz. Se visualiza como información del algoritmo, no como evidencia de mejora académica.
 - La métrica administrativa de alumnos con mejora compara el último plan de cada alumno con intentos posteriores frente al último intento anterior al plan. Es descriptiva y no causal.
 - Los valores de configuración se administran mediante un formulario desplegable protegido para admin y se aplican a cálculos/ETL posteriores.
+- El administrador puede registrar puntajes referenciales por carrera desde un desplegable de carreras existentes en el DWH, con fuente, vigencia y marca `SIMULADO`. El alumno compara su último puntaje con el valor vigente de su carrera. No se calcula probabilidad de ingreso.
