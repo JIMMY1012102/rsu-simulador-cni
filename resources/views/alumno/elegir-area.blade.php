@@ -62,6 +62,7 @@
                     'titulo' => $area->nombre,
                     'descripcion' => 'Prepárate para tu examen de admisión.',
                 ];
+                $carrerasDelArea = $carrerasPorArea->get($area->id, collect());
             @endphp
             <form class="area-opcion area-tarjeta" data-area="{{ $area->codigo }}"
                   method="POST" action="{{ route('alumno.area.guardar') }}"
@@ -123,8 +124,23 @@
 
                     <h2 id="area-titulo-{{ $area->id }}" title="{{ $area->nombre }}">{{ $presentacion['titulo'] }}</h2>
                     <p class="area-opcion__descripcion">{{ $presentacion['descripcion'] }}</p>
+
+                    <label class="area-opcion__carrera-label" for="carrera-{{ $area->id }}">
+                        Selecciona tu carrera
+                    </label>
+                    <select class="area-opcion__carrera" id="carrera-{{ $area->id }}"
+                            name="carrera_id" required @disabled($carrerasDelArea->isEmpty())>
+                        <option value="">Elige una carrera</option>
+                        @foreach ($carrerasDelArea as $carrera)
+                            <option value="{{ $carrera->id }}">{{ $carrera->nombre }}</option>
+                        @endforeach
+                    </select>
+                    @error('carrera_id')
+                        <span class="area-opcion__error" role="alert">{{ $message }}</span>
+                    @enderror
+
                     <button class="area-opcion__seleccionar" type="submit"
-                            aria-label="Seleccionar {{ $area->nombre }}">
+                            aria-label="Guardar {{ $area->nombre }} y la carrera seleccionada">
                         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                              stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M4 12h16m-7-7 7 7-7 7"/>
@@ -137,6 +153,6 @@
         @endforelse
     </div>
 
-    <p class="selector-page__nota">Tu selección se guardará y en tu próximo ingreso accederás directamente a tu panel.</p>
+    <p class="selector-page__nota">Selecciona tu área y tu carrera. Ambas elecciones se guardarán para tus próximos ingresos.</p>
 </section>
 @endsection
