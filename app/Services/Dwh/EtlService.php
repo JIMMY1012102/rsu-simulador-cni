@@ -173,6 +173,16 @@ class EtlService
                     ->whereIn('i.estado', ['finalizado', 'enviado_auto'])
                     ->whereNotNull('i.fecha_fin')
                     ->whereNotNull('i.puntaje_total')
+                    // La detección de caídas usa la misma regla de validez del CV:
+                    // al menos 30 respuestas contestadas; los blancos no cuentan.
+                    ->whereExists(function ($query) {
+                        $query->selectRaw('1')
+                            ->from('respuestas_estudiante as re')
+                            ->whereColumn('re.intento_id', 'i.id')
+                            ->whereIn('re.estado_respuesta', ['correcta', 'incorrecta', 'doble_marca'])
+                            ->groupBy('re.intento_id')
+                            ->havingRaw('COUNT(*) >= ?', [AnalyticsService::RESPUESTAS_MINIMAS_ESTABILIDAD]);
+                    })
                     ->select(
                         'i.id as intento_origen_id', 'i.usuario_id', 'a.id as alumno_id',
                         'i.tipo', 'i.total_preguntas', 'i.puntaje_total',
