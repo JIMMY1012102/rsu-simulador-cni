@@ -69,6 +69,7 @@ class AnalyticsService
         $particles = [];
         $globalBest = array_fill(0, $n, $horas / $n);
         $globalScore = $fitness($globalBest);
+        $convergencia = [$globalScore];
         for ($p = 0; $p < 40; $p++) {
             $raw = [];
             for ($i = 0; $i < $n; $i++) {
@@ -100,12 +101,27 @@ class AnalyticsService
                 if ($score > $globalScore) { $globalScore = $score; $globalBest = $particle['x']; }
             }
             unset($particle);
+            $convergencia[] = $globalScore;
         }
         $best = $globalBest;
+        $greedy = $normalize($weights);
+        $greedyScore = $fitness($greedy);
+        $psoScore = $fitness($best);
         $planId = DB::table('dwh_planes_estudio')->insertGetId([
             'alumno_id' => $alumno->id, 'usuario_origen_id' => $usuarioId, 'horas_disponibles' => $horas,
             'algoritmo' => 'PSO', 'es_simulado' => false, 'estado' => 'generado',
-            'parametros' => json_encode(['particulas' => 40, 'iteraciones' => 60, 'objetivo' => 'priorizar tasa de fallas y volumen', 'mejora_proyectada' => null]),
+            'parametros' => json_encode([
+                'particulas' => 40, 'iteraciones' => 60,
+                'objetivo' => 'priorizar tasa de fallas y volumen',
+                'mejora_proyectada' => null,
+                'comparacion' => [
+                    'linea_base_voraz_score' => round($greedyScore, 6),
+                    'pso_score' => round($psoScore, 6),
+                    'diferencia_porcentual' => $greedyScore > 0 ? round((($psoScore - $greedyScore) / $greedyScore) * 100, 2) : null,
+                    'linea_base_horas' => $greedy,
+                ],
+                'convergencia' => array_map(fn ($score) => round($score, 6), $convergencia),
+            ]),
             'generado_en' => now(), 'created_at' => now(), 'updated_at' => now(),
         ]);
         foreach ($topics as $i => $topic) {
