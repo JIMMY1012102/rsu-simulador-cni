@@ -42,3 +42,21 @@ GROUP BY c.carrera_nombre, s.seccion_nombre, t.tema_nombre;
 - La auditoría de acceso al dashboard almacena usuario/rol/acción/recurso e IP con hash.
 - El ETL actual usa datos operacionales reales ya calificados; no es una fuente de puntajes de corte.
 - Pendiente de iteración: SCD2 completo mediante eventos, PSO, estabilidad, probabilidades calibradas, índice psicométrico de preguntas, calidad integral, benchmark, detección de patrones comunes y pruebas de integración específicas MariaDB.
+
+
+## Extensión por roles
+La extensión agrega dashboards diferenciados:
+- Estudiante: `/analitica/alumno`, estabilidad, temas débiles, evolución y plan PSO con horas elegidas.
+- Docente: `/analitica/docente`, sección autenticada, seudónimos y resumen tema/sección.
+- Administrador: `/analitica/admin`, ejecuciones ETL, controles de calidad, auditoría y OLAP.
+- OLAP: `/analitica/olap/{drill-down|roll-up|slice|dice|pivot}`.
+
+Instalación de la extensión:
+`php artisan migrate --path=database/migrations/dwh/2026_11_29_000002_create_dwh_analytics_layer.php`
+
+Comando de calidad:
+`php artisan dwh:calidad --min-respuestas=20`
+
+El plan PSO distribuye horas según tasa de fallas y volumen de respuestas. La mejora proyectada no se presenta como resultado garantizado; se medirá con intentos posteriores. La dificultad es la proporción de respuestas incorrectas. La discriminación psicométrica requiere una definición validada y queda sin calcular.
+
+Las tablas de linaje y resumen diario quedan creadas como infraestructura; el refresco integral de ambos procesos y la zona staging todavía requieren integración en una siguiente iteración. La dimensión carrera conserva versiones observadas en cargas posteriores; no reconstruye cambios históricos anteriores al DWH.
