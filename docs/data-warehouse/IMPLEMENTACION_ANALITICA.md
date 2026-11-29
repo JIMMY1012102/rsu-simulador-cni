@@ -50,3 +50,10 @@ Desde `/analitica/admin`, el administrador puede elegir mediante desplegables: m
 
 ## Diccionario y auditoría
 Consultar `DICCIONARIO_DATOS.md` para grano, medidas, mapeos, índices y límites. El linaje principal y los resúmenes se actualizan durante ETL. La no volatilidad estricta, el linaje exhaustivo y las correcciones versionadas de hechos requieren una política formal adicional.
+
+## Mejoras de la iteración de cierre
+- El panel docente presenta la sección y el tema en el mapa de calor, y muestra hasta tres temas con más fallas por alumno seudonimizado en riesgo.
+- La evolución del alumno muestra una línea de puntajes con puntos rojos cuando el intento registra respuestas incorrectas.
+- Los planes nuevos guardan 61 valores de convergencia (estado inicial + 60 iteraciones) y una comparación de la función objetivo PSO frente a una asignación proporcional voraz. Se visualiza como información del algoritmo, no como evidencia de mejora académica.
+- La métrica administrativa de alumnos con mejora compara el último plan de cada alumno con intentos posteriores frente al último intento anterior al plan. Es descriptiva y no causal.
+- Los valores de configuración se administran mediante un formulario desplegable protegido para admin y se aplican a cálculos/ETL posteriores.
