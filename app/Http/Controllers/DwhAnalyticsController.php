@@ -129,19 +129,40 @@ class DwhAnalyticsController extends Controller
 
                 return $a;
             });
-        $calor = DB::table('dwh_fact_respuestas as r')->join('dwh_dim_tema as t','t.id','=','r.tema_id')
+        // Matriz tema × salón: una fila por salón y una columna por tema.
+        // El docente solo consulta su sección asignada; no se mezclan otras aulas.
+        $calorDetalle = DB::table('dwh_fact_respuestas as r')
+            ->join('dwh_dim_tema as t', 't.id', '=', 'r.tema_id')
             ->join('dwh_dim_seccion as s', 's.id', '=', 'r.seccion_id')
             ->where('r.seccion_id', $seccion ?? -1)
             ->whereIn('r.resultado', ['correcta', 'incorrecta'])
             ->select('s.seccion_nombre', 't.tema_nombre')
-            ->selectRaw('SUM(r.resultado = "incorrecta") fallas, COUNT(*) respuestas')
-            ->selectRaw("SUM(CASE WHEN r.resultado = 'incorrecta' AND r.puntaje_obtenido < 0 THEN ABS(r.puntaje_obtenido) ELSE 0 END) puntos_perdidos")
-            ->groupBy('s.seccion_nombre', 't.tema_nombre')->orderByDesc('fallas')->get();
+            ->selectRaw("SUM(CASE WHEN r.resultado = 'incorrecta' THEN 1 ELSE 0 END) as fallas")
+            ->selectRaw('COUNT(*) as respuestas')
+            ->selectRaw("SUM(CASE WHEN r.resultado = 'incorrecta' AND r.puntaje_obtenido < 0 THEN ABS(r.puntaje_obtenido) ELSE 0 END) as puntos_perdidos")
+            ->groupBy('s.seccion_nombre', 't.tema_nombre')
+            ->orderBy('s.seccion_nombre')
+            ->orderBy('t.tema_nombre')
+            ->get();
+
+        $temasCalor = $calorDetalle->pluck('tema_nombre')->unique()->values();
+        $calor = $calorDetalle->groupBy('seccion_nombre')->map(function ($celdas, $salon) {
+            $porTema = [];
+            foreach ($celdas as $celda) {
+                $porTema[$celda->tema_nombre] = [
+                    'fallas' => (int) $celda->fallas,
+                    'respuestas' => (int) $celda->respuestas,
+                    'puntos_perdidos' => (float) $celda->puntos_perdidos,
+                    'tasa' => $celda->respuestas > 0 ? round(($celda->fallas / $celda->respuestas) * 100, 1) : 0,
+                ];
+            }
+            return ['salon' => $salon, 'temas' => $porTema];
+        })->values();
         $minimoCalidad = $configuration->get('calidad_min_respuestas');
         $calidad = DB::table('dwh_calidad_preguntas as q')->join('dwh_dim_pregunta as p','p.id','=','q.pregunta_id')
             ->where('q.respuestas_validas','>=',$minimoCalidad)->select('p.pregunta_origen_id','q.respuestas_validas','q.indice_dificultad','q.indice_discriminacion','q.interpretacion')->limit(100)->get();
         $this->auditar($user, '/analitica/docente');
-        return view('dwh.docente', compact('user','alumnos','calor','calidad','umbralVerde','umbralAmarillo','minimoCalidad'));
+        return view('dwh.docente', compact('user','alumnos','calor','temasCalor','calidad','umbralVerde','umbralAmarillo','minimoCalidad'));
     }
 
     public function administrador(AnalyticsService $analytics, DwhConfiguration $configuration)
