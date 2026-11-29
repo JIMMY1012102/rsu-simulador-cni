@@ -1,8 +1,8 @@
 <?php
 
-namespace App\\Services\\Dwh;
+namespace App\Services\Dwh;
 
-use Illuminate\\Support\\Facades\\DB;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 class AnalyticsService
