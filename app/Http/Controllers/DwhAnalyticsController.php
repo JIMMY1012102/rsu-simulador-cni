@@ -88,21 +88,42 @@ class DwhAnalyticsController extends Controller
         return redirect()->route('dwh.alumno')->with('status', 'Plan '.$id.' generado con PSO.');
     }
 
-    public function docente(DwhConfiguration $configuration)
+    public function docente(AnalyticsService $analytics, DwhConfiguration $configuration)
     {
         $user = Auth::user();
         abort_unless($user && $user->rol === 'docente' && $user->activo, 403);
         $seccion = DB::table('dwh_dim_seccion')->where('seccion_origen_id', $user->seccion_id)->value('id');
-        $alumnos = DB::table('dwh_fact_intentos as f')->join('dwh_dim_alumno as a','a.id','=','f.alumno_id')
-            ->where('f.seccion_id', $seccion ?? -1)->select('a.id','a.codigo_mascarado')
-            ->selectRaw('COUNT(*) simulacros, AVG(f.puntaje) promedio, STDDEV_POP(f.puntaje) dispersion')
-            ->groupBy('a.id','a.codigo_mascarado')->get()->map(function ($a) use ($configuration) {
-                $limiteRiesgo = $configuration->get('estabilidad_cv_amarillo') / 100;
-                $a->riesgo = $a->simulacros < 3 ? 'gris' : (((float) $a->promedio > 0 && ((float) $a->dispersion / abs((float) $a->promedio)) > $limiteRiesgo) ? 'rojo' : 'estable');
-                $a->temas_riesgo = DB::table('dwh_fact_respuestas as r')->join('dwh_dim_tema as t', 't.id', '=', 'r.tema_id')
-                    ->where('r.alumno_id', $a->id)->where('r.resultado', 'incorrecta')
-                    ->select('t.tema_nombre')->selectRaw('COUNT(*) as fallas')
-                    ->groupBy('t.id', 't.tema_nombre')->orderByDesc('fallas')->limit(3)->pluck('t.tema_nombre')->implode(', ');
+
+        // La población docente se limita a simulacros de su sección.
+        $alumnos = DB::table('dwh_fact_intentos as f')
+            ->join('dwh_dim_alumno as a', 'a.id', '=', 'f.alumno_id')
+            ->where('f.seccion_id', $seccion ?? -1)
+            ->where('f.tipo', 'simulacro')
+            ->select('a.id', 'a.usuario_origen_id', 'a.codigo_mascarado')
+            ->groupBy('a.id', 'a.usuario_origen_id', 'a.codigo_mascarado')
+            ->get()
+            ->map(function ($a) use ($analytics, $seccion) {
+                // Reutiliza la misma escala, CV y umbrales del semáforo del alumno.
+                $estabilidad = $analytics->estabilidad((int) $a->usuario_origen_id);
+                $a->simulacros = $estabilidad['simulacros'];
+                $a->promedio = $estabilidad['promedio'];
+                $a->variacion = $estabilidad['variacion'];
+                $a->riesgo = $estabilidad['semaforo'];
+
+                // No mezcla respuestas de otras secciones del mismo alumno.
+                $a->temas_riesgo = DB::table('dwh_fact_respuestas as r')
+                    ->join('dwh_dim_tema as t', 't.id', '=', 'r.tema_id')
+                    ->where('r.alumno_id', $a->id)
+                    ->where('r.seccion_id', $seccion ?? -1)
+                    ->where('r.resultado', 'incorrecta')
+                    ->select('t.tema_nombre')
+                    ->selectRaw('COUNT(*) as fallas')
+                    ->groupBy('t.id', 't.tema_nombre')
+                    ->orderByDesc('fallas')
+                    ->limit(3)
+                    ->pluck('t.tema_nombre')
+                    ->implode(', ');
+
                 return $a;
             });
         $calor = DB::table('dwh_fact_respuestas as r')->join('dwh_dim_tema as t','t.id','=','r.tema_id')
@@ -124,18 +145,7 @@ class DwhAnalyticsController extends Controller
         $etl = DB::table('dwh_etl_runs')->orderByDesc('id')->limit(10)->get();
         $auditoria = DB::table('dwh_auditoria')->orderByDesc('consultado_en')->limit(50)->get();
         $planes = DB::table('dwh_planes_estudio')->count();
-        $mejoras = DB::table('dwh_planes_estudio as p')
-            ->whereNotExists(function ($q) {
-                $q->selectRaw('1')->from('dwh_planes_estudio as newer')
-                    ->whereColumn('newer.alumno_id', 'p.alumno_id')
-                    ->whereColumn('newer.generado_en', '>', 'p.generado_en');
-            })
-            ->whereExists(function ($q) {
-                $q->selectRaw('1')->from('dwh_fact_intentos as posterior')
-                    ->whereColumn('posterior.alumno_id', 'p.alumno_id')
-                    ->whereColumn('posterior.fecha_fin', '>', 'p.generado_en')
-                    ->whereRaw('posterior.puntaje > (SELECT previo.puntaje FROM dwh_fact_intentos previo WHERE previo.alumno_id = p.alumno_id AND previo.fecha_fin <= p.generado_en ORDER BY previo.fecha_fin DESC LIMIT 1)');
-            })->distinct()->count('p.alumno_id');
+        $mejoras = $analytics->alumnosConMejoraObservada();
         $config = $configuration->all();
         $carreras = DB::table('dwh_dim_carrera')->where('es_actual', true)->orderBy('carrera_nombre')->get(['carrera_origen_id', 'carrera_nombre']);
         $puntajesIngreso = DB::table('dwh_config_puntajes_ingreso')->where('activo', true)->orderBy('carrera_nombre')->get();
