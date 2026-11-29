@@ -137,10 +137,11 @@ class DwhAnalyticsController extends Controller
             ->selectRaw('SUM(r.resultado = "incorrecta") fallas, COUNT(*) respuestas')
             ->selectRaw("SUM(CASE WHEN r.resultado = 'incorrecta' AND r.puntaje_obtenido < 0 THEN ABS(r.puntaje_obtenido) ELSE 0 END) puntos_perdidos")
             ->groupBy('s.seccion_nombre', 't.tema_nombre')->orderByDesc('fallas')->get();
+        $minimoCalidad = $configuration->get('calidad_min_respuestas');
         $calidad = DB::table('dwh_calidad_preguntas as q')->join('dwh_dim_pregunta as p','p.id','=','q.pregunta_id')
-            ->where('q.respuestas_validas','>=',$configuration->get('calidad_min_respuestas'))->select('p.pregunta_origen_id','q.respuestas_validas','q.indice_dificultad','q.indice_discriminacion','q.interpretacion')->limit(100)->get();
+            ->where('q.respuestas_validas','>=',$minimoCalidad)->select('p.pregunta_origen_id','q.respuestas_validas','q.indice_dificultad','q.indice_discriminacion','q.interpretacion')->limit(100)->get();
         $this->auditar($user, '/analitica/docente');
-        return view('dwh.docente', compact('user','alumnos','calor','calidad','umbralVerde','umbralAmarillo'));
+        return view('dwh.docente', compact('user','alumnos','calor','calidad','umbralVerde','umbralAmarillo','minimoCalidad'));
     }
 
     public function administrador(AnalyticsService $analytics, DwhConfiguration $configuration)
