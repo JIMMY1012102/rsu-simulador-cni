@@ -31,11 +31,10 @@ class DwhAnalyticsController extends Controller
         // Solo comparar intentos cuya configuración reproduce la escala de referencia UNMSM.
         $intentoComparable = $carreraOrigen ? DB::table('dwh_fact_intentos as f')
             ->join('dwh_dim_carrera as c', 'c.id', '=', 'f.carrera_id')
-            ->join('intentos as i', 'i.id', '=', 'f.intento_origen_id')
-            ->join('simulacros as s', 's.id', '=', 'i.simulacro_id')
+            ->join('dwh_dim_simulacro as s', 's.id', '=', 'f.simulacro_id')
             ->where('f.alumno_id', $alumno->id)
             ->where('c.carrera_origen_id', $carreraOrigen)
-            ->where('i.tipo', 'simulacro')
+            ->where('f.tipo', 'simulacro')
             ->where('s.total_preguntas', \App\Services\Dwh\AdmissionScoreComparator::TOTAL_PREGUNTAS)
             ->where('s.puntaje_correcta', \App\Services\Dwh\AdmissionScoreComparator::PUNTAJE_CORRECTA)
             ->where('s.puntaje_incorrecta', \App\Services\Dwh\AdmissionScoreComparator::PUNTAJE_INCORRECTA)
@@ -121,6 +120,8 @@ class DwhAnalyticsController extends Controller
                     ->select('t.tema_nombre')
                     ->selectRaw('COUNT(*) as fallas')
                     ->groupBy('t.id', 't.tema_nombre')
+                    ->selectRaw("SUM(CASE WHEN r.resultado = 'incorrecta' AND r.puntaje_obtenido < 0 THEN ABS(r.puntaje_obtenido) ELSE 0 END) as puntos_perdidos")
+                    ->orderByDesc('puntos_perdidos')
                     ->orderByDesc('fallas')
                     ->limit(3)
                     ->pluck('t.tema_nombre')
@@ -130,8 +131,11 @@ class DwhAnalyticsController extends Controller
             });
         $calor = DB::table('dwh_fact_respuestas as r')->join('dwh_dim_tema as t','t.id','=','r.tema_id')
             ->join('dwh_dim_seccion as s', 's.id', '=', 'r.seccion_id')
-            ->where('r.seccion_id', $seccion ?? -1)->select('s.seccion_nombre', 't.tema_nombre')
+            ->where('r.seccion_id', $seccion ?? -1)
+            ->whereIn('r.resultado', ['correcta', 'incorrecta'])
+            ->select('s.seccion_nombre', 't.tema_nombre')
             ->selectRaw('SUM(r.resultado = "incorrecta") fallas, COUNT(*) respuestas')
+            ->selectRaw("SUM(CASE WHEN r.resultado = 'incorrecta' AND r.puntaje_obtenido < 0 THEN ABS(r.puntaje_obtenido) ELSE 0 END) puntos_perdidos")
             ->groupBy('s.seccion_nombre', 't.tema_nombre')->orderByDesc('fallas')->get();
         $calidad = DB::table('dwh_calidad_preguntas as q')->join('dwh_dim_pregunta as p','p.id','=','q.pregunta_id')
             ->where('q.respuestas_validas','>=',$configuration->get('calidad_min_respuestas'))->select('p.pregunta_origen_id','q.respuestas_validas','q.indice_dificultad','q.indice_discriminacion','q.interpretacion')->limit(100)->get();
@@ -226,7 +230,7 @@ class DwhAnalyticsController extends Controller
 
     public function olap(string $operacion, AnalyticsService $analytics)
     {
-        abort_unless(Auth::user()?->rol === 'admin', 403);
+        abort_unless(Auth::user()?->rol === 'admin' && Auth::user()?->activo, 403);
         abort_unless(in_array($operacion, ['drill-down','roll-up','slice','dice','pivot'], true), 404);
         $resultado = $analytics->olap($operacion);
         $this->auditar(Auth::user(), '/analitica/olap/'.$operacion);
