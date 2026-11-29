@@ -89,10 +89,16 @@
     </div>
 
     @unless($esPreview)
-        <form action="{{ route('logout') }}" method="POST" class="cni-notas-docente-actions">
-            @csrf
-            <button type="submit" class="cni-notas-exit" title="Cerrar sesión">Salir</button>
-        </form>
+        <div class="cni-notas-docente-actions">
+            <a href="{{ route('dwh.docente') }}" class="cni-notas-export" title="Abrir analítica de mi sección">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3v18h18M7 14l4-4 3 3 6-7"/><path d="M16 6h4v4"/></svg>
+                Analítica del salón
+            </a>
+            <form action="{{ route('logout') }}" method="POST">
+                @csrf
+                <button type="submit" class="cni-notas-exit" title="Cerrar sesión">Salir</button>
+            </form>
+        </div>
     @endunless
 </div></header>
 
