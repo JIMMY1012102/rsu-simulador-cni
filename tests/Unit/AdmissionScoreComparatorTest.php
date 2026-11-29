@@ -15,6 +15,14 @@ class AdmissionScoreComparatorTest extends TestCase
         $this->comparador = new AdmissionScoreComparator();
     }
 
+    public function test_la_escala_de_referencia_corresponde_a_100_preguntas_y_puntajes_configurados(): void
+    {
+        $this->assertSame(100, AdmissionScoreComparator::TOTAL_PREGUNTAS);
+        $this->assertSame(20.0, AdmissionScoreComparator::PUNTAJE_CORRECTA);
+        $this->assertSame(-1.125, AdmissionScoreComparator::PUNTAJE_INCORRECTA);
+        $this->assertSame(0.0, AdmissionScoreComparator::PUNTAJE_BLANCO);
+    }
+
     public function test_puntaje_menor_al_minimo_queda_por_debajo(): void
     {
         $resultado = $this->comparador->comparar(1190.0, 1200.0, 1650.0);
