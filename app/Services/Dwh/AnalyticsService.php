@@ -158,7 +158,7 @@ class AnalyticsService
         if (!$alumno) throw new InvalidArgumentException('No existe la dimensión del alumno.');
         $topics = $this->temasDebiles((int) $alumno->id);
         if ($topics->isEmpty()) throw new InvalidArgumentException('Se necesitan al menos tres respuestas por tema para optimizar un plan.');
-        $weights = $topics->map(fn ($t) => max(0.01, (float) $t->tasa_falla * log(1 + (int) $t->respuestas)))->all();
+        $weights = $topics->map(fn ($t) => max(0.01, (float) $t->tasa_falla * log(1 + (int) $t->respuestas) * (1 + log(1 + (float) $t->puntos_perdidos))))->all();
         $n = count($weights);
         $seed = crc32($usuarioId.':'.$horas.':'.now()->toDateString());
         $fitness = function (array $position) use ($weights): float {
@@ -233,7 +233,7 @@ class AnalyticsService
             'algoritmo' => 'PSO', 'es_simulado' => false, 'estado' => 'generado',
             'parametros' => json_encode([
                 'particulas' => 40, 'iteraciones' => 60,
-                'objetivo' => 'priorizar tasa de fallas y volumen',
+                'objetivo' => 'priorizar tasa de fallas, volumen y puntos perdidos',
                 'mejora_proyectada' => null,
                 'comparacion' => [
                     'linea_base_voraz_score' => round($greedyScore, 6),
@@ -521,7 +521,7 @@ class AnalyticsService
     public function olap(string $operacion)
     {
         return match ($operacion) {
-            'drill-down' => DB::table('dwh_fact_respuestas as r')->join('dwh_dim_seccion as s','s.id','=','r.seccion_id')->join('dwh_dim_tema as t','t.id','=','r.tema_id')->select('s.seccion_nombre','t.tema_nombre')->selectRaw('COUNT(*) respuestas, SUM(r.resultado = "incorrecta") fallas')->groupBy('s.seccion_nombre','t.tema_nombre')->limit(100)->get(),
+            'drill-down' => DB::table('dwh_fact_respuestas as r')->leftJoin('dwh_dim_carrera as c','c.id','=','r.carrera_id')->leftJoin('dwh_dim_seccion as s','s.id','=','r.seccion_id')->join('dwh_dim_tema as t','t.id','=','r.tema_id')->whereIn('r.resultado',['correcta','incorrecta'])->select('c.carrera_nombre','s.seccion_nombre','t.tema_nombre')->selectRaw('COUNT(*) respuestas, SUM(r.resultado = "incorrecta") fallas, SUM(CASE WHEN r.resultado = "incorrecta" AND r.puntaje_obtenido < 0 THEN ABS(r.puntaje_obtenido) ELSE 0 END) puntos_perdidos')->groupBy('c.carrera_nombre','s.seccion_nombre','t.tema_nombre')->orderBy('c.carrera_nombre')->orderBy('s.seccion_nombre')->orderBy('t.tema_nombre')->limit(500)->get(),
             'roll-up' => DB::table('dwh_fact_intentos as f')->join('dwh_dim_fecha as d','d.id','=','f.fecha_id')->select('d.anio','d.mes')->selectRaw('COUNT(*) intentos, AVG(f.puntaje) promedio')->groupBy('d.anio','d.mes')->orderBy('d.anio')->orderBy('d.mes')->get(),
             'slice' => DB::table('dwh_fact_intentos as f')->join('dwh_dim_fecha as d','d.id','=','f.fecha_id')->where('d.anio', now()->year)->select('d.fecha')->selectRaw('COUNT(*) intentos, AVG(f.puntaje) promedio')->groupBy('d.fecha')->get(),
             'dice' => DB::table('dwh_fact_respuestas as r')->join('dwh_dim_tema as t','t.id','=','r.tema_id')->join('dwh_dim_seccion as s','s.id','=','r.seccion_id')->select('s.seccion_nombre','t.tema_nombre')->selectRaw('COUNT(*) respuestas')->groupBy('s.seccion_nombre','t.tema_nombre')->havingRaw('COUNT(*) >= 2')->limit(100)->get(),
