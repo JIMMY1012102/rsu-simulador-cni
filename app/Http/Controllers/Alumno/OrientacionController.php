@@ -42,6 +42,8 @@ class OrientacionController extends Controller
 
         return view('alumno.elegir-area', [
             'areas' => AreaPostulacion::query()->where('activo', true)->orderBy('codigo')->get(),
+            'carrerasPorArea' => Carrera::query()->where('activo', true)
+                ->orderBy('nombre')->get()->groupBy('area_postulacion_id'),
         ]);
     }
 
@@ -53,18 +55,34 @@ class OrientacionController extends Controller
 
         $datos = $request->validate([
             'area_id' => ['required', 'integer', Rule::exists('areas_postulacion', 'id')->where('activo', true)],
+            'carrera_id' => ['required', 'integer', Rule::exists('carreras', 'id')->where('activo', true)],
         ]);
 
-        // La primera elección se guarda en MariaDB, no solo en sesión, para futuros ingresos.
+        $carrera = Carrera::query()
+            ->whereKey((int) $datos['carrera_id'])
+            ->where('area_postulacion_id', (int) $datos['area_id'])
+            ->where('activo', true)
+            ->first();
+
+        if (! $carrera) {
+            throw ValidationException::withMessages([
+                'carrera_id' => 'Selecciona una carrera activa que pertenezca al área elegida.',
+            ]);
+        }
+
+        // Área y carrera se guardan juntas para que el perfil quede coherente desde el primer ingreso.
         $guardado = Usuario::query()->whereKey($usuario->id)
             ->whereNull('area_postulacion_id')->whereNull('carrera_id')
-            ->update(['area_postulacion_id' => (int) $datos['area_id']]);
+            ->update([
+                'area_postulacion_id' => (int) $datos['area_id'],
+                'carrera_id' => $carrera->id,
+            ]);
         abort_unless($guardado === 1, 409, 'La selección ya se realizó desde otra sesión.');
 
         $usuario->refresh();
 
         return redirect()->route('alumno.panel')
-            ->with('status', 'Área de preparación seleccionada.');
+            ->with('status', 'Área de preparación y carrera seleccionadas.');
     }
 
     public function panel(Request $request, SimulacroService $servicio, DashboardEstudianteService $dashboard, ProgresoAlumnoService $progresoService): View|RedirectResponse
