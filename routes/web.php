@@ -136,3 +136,8 @@ if (app()->environment('local')) {
 
 // Chat protegido: rol e identidad proceden de la sesión autenticada.
 Route::post('/asistente/chat', AsistenteController::class)->middleware(['auth:web', EnsureActiveUser::class, 'throttle:20,1'])->name('asistente.chat');
+
+// Capa analítica: todas las consultas del dashboard leen exclusivamente dwh_*.
+Route::get('/analitica', \\App\\Http\\Controllers\\DwhDashboardController::class)
+    ->middleware(['auth:web', \\App\\Http\\Middleware\\EnsureActiveUser::class])
+    ->name('dwh.dashboard');
