@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\Dwh\AnalyticsService;
+use App\Services\Dwh\DwhConfiguration;
 use Illuminate\Console\Command;
 
 class DwhQualityCommand extends Command
@@ -13,7 +14,10 @@ class DwhQualityCommand extends Command
     public function handle(AnalyticsService $analytics): int
     {
         $opcion = $this->option('min-respuestas');
-        $minimo = $opcion !== null ? max(1, (int) $opcion) : app(\\App\\Services\\Dwh\\DwhConfiguration::class)->get('calidad_min_respuestas');
+        $minimo = $opcion !== null
+            ? max(1, (int) $opcion)
+            : app(DwhConfiguration::class)->get('calidad_min_respuestas');
+
         $evaluadas = $analytics->calidadPreguntas($minimo);
         $this->info("Preguntas evaluadas: {$evaluadas} (mínimo de respuestas válidas por pregunta: {$minimo})");
         if ($evaluadas === 0) {
