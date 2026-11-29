@@ -51,7 +51,7 @@ $y = $maxPuntaje > $minPuntaje ? 110 - ((($valor - $minPuntaje) / ($maxPuntaje -
 <p>Tu último puntaje: {{ number_format((float)$ultimoPuntaje,2) }} ·
 @if($m->brecha > 0)Brecha respecto a la meta: {{ number_format($m->brecha,2) }} puntos.
 @elseif($m->brecha < 0)Superas la meta referencial por {{ number_format(abs($m->brecha),2) }} puntos.
-@elseHas alcanzado el puntaje referencial.
+@else Has alcanzado el puntaje referencial.
 @endif</p>
 @else<p>Aún no hay un puntaje de intento para comparar.</p>@endif
 @empty<p>No hay un puntaje referencial vigente y configurado para la carrera asociada a tus intentos. No se calcula probabilidad de ingreso.</p>@endforelse</section><a href="{{ route('panel') }}">Volver</a></main></body></html>
