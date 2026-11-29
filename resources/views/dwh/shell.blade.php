@@ -106,4 +106,7 @@
     render();
 })();
 </script>
+@if (config('asistente.enabled') && auth('web')->check() && auth('web')->user()->rol === 'admin')
+    <x-asistente-chat />
+@endif
 @endsection
