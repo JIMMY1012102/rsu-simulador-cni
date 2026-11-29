@@ -35,7 +35,13 @@ class AnalyticsService
                 's.puntaje_blanco',
             ]);
 
-        if (!$escala) {
+        if (
+            !$escala
+            || $escala->total_preguntas === null
+            || $escala->puntaje_correcta === null
+            || $escala->puntaje_incorrecta === null
+            || $escala->puntaje_blanco === null
+        ) {
             return ['semaforo' => 'gris', 'variacion' => null, 'promedio' => null, 'simulacros' => 0, 'eventos' => $events];
         }
 
