@@ -15,8 +15,8 @@ body{font-family:system-ui,-apple-system,sans-serif;background:#f4f6fa;color:#18
 <section class="card"><h2>Evolución del rendimiento</h2><table><thead><tr><th>Fecha</th><th>Promedio</th><th>Intentos</th></tr></thead><tbody>
 @forelse($evolucion as $r)<tr><td>{{ $r->fecha }}</td><td>{{ number_format((float)$r->promedio,2) }}</td><td>{{ $r->intentos }}</td></tr>@empty<tr><td colspan="3" class="muted">Aún no hay datos cargados. Ejecuta el ETL.</td></tr>@endforelse
 </tbody></table></section>
-<section class="card"><h2>Temas con más fallas</h2><table><thead><tr><th>Tema</th><th>Fallas</th><th>Respuestas</th></tr></thead><tbody>
-@forelse($temas as $t)<tr><td>{{ $t->tema_nombre }}</td><td>{{ $t->fallas }}</td><td>{{ $t->respuestas }}</td></tr>@empty<tr><td colspan="3" class="muted">Sin respuestas analizadas.</td></tr>@endforelse
+<section class="card"><h2>Temas con más fallas</h2><table><thead><tr><th>Tema</th><th>Fallas</th><th>Puntos perdidos</th><th>Respuestas</th></tr></thead><tbody>
+@forelse($temas as $t)<tr><td>{{ $t->tema_nombre }}</td><td>{{ $t->fallas }}</td><td>{{ number_format((float) $t->puntos_perdidos, 3) }}</td><td>{{ $t->respuestas }}</td></tr>@empty<tr><td colspan="4" class="muted">Sin respuestas contestadas analizadas.</td></tr>@endforelse
 </tbody></table></section></div>
 @if($user->rol === 'admin')<section class="card" style="margin-top:16px"><h2>Procesos ETL</h2><table><thead><tr><th>Proceso</th><th>Estado</th><th>Inicio</th><th>Leídos</th><th>Cargados</th><th>Duplicados</th><th>Rechazados</th></tr></thead><tbody>
 @forelse($etl as $e)<tr><td>{{ $e->proceso }}</td><td>{{ $e->estado }}</td><td>{{ $e->iniciado_en }}</td><td>{{ $e->registros_leidos }}</td><td>{{ $e->registros_cargados }}</td><td>{{ $e->duplicados }}</td><td>{{ $e->rechazados }}</td></tr>@empty<tr><td colspan="7" class="muted">No hay ejecuciones registradas.</td></tr>@endforelse
