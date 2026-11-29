@@ -17,7 +17,10 @@ class AnalyticsService
         $avg = (float) $scores->avg();
         $std = sqrt($scores->reduce(fn ($carry, $v) => $carry + (((float) $v - $avg) ** 2), 0) / max(1, $scores->count()));
         $cv = $avg == 0.0 ? 0.0 : ($std / abs($avg)) * 100;
-        $signal = $cv < 10 ? 'verde' : ($cv <= 20 ? 'amarillo' : 'rojo');
+        $config = app(DwhConfiguration::class);
+        $verde = $config->get('estabilidad_cv_verde');
+        $amarillo = max($verde, $config->get('estabilidad_cv_amarillo'));
+        $signal = $cv < $verde ? 'verde' : ($cv <= $amarillo ? 'amarillo' : 'rojo');
         $events = DB::table('dwh_eventos_estabilidad')->where('alumno_id', $alumno->id)->orderByDesc('detectado_en')->limit(10)->get();
         return ['semaforo' => $signal, 'variacion' => round($cv, 2), 'simulacros' => $scores->count(), 'eventos' => $events];
     }
@@ -115,8 +118,9 @@ class AnalyticsService
         return $planId;
     }
 
-    public function calidadPreguntas(int $minimo = 20): int
+    public function calidadPreguntas(?int $minimo = null): int
     {
+        $minimo = max(1, $minimo ?? app(DwhConfiguration::class)->get('calidad_min_respuestas'));
         $rows = DB::table('dwh_fact_respuestas')->whereIn('resultado', ['correcta', 'incorrecta'])->select('pregunta_id')
             ->selectRaw('COUNT(*) as n')
             ->selectRaw("AVG(CASE WHEN resultado = 'incorrecta' THEN 1.0 ELSE 0.0 END) as dificultad")
