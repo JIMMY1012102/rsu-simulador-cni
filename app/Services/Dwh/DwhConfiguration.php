@@ -15,8 +15,9 @@ class DwhConfiguration
 
     public function get(string $key): int
     {
-        return (int) DB::table('dwh_configuracion')->where('clave', $key)->value('valor')
-            ?: (int) (self::DEFAULTS[$key] ?? 0);
+        $value = DB::table('dwh_configuracion')->where('clave', $key)->value('valor');
+
+        return (int) ($value ?? (self::DEFAULTS[$key] ?? 0));
     }
 
     public function all(): array
