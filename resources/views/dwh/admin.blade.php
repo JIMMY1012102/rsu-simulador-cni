@@ -52,6 +52,25 @@ button{background:#173f70;color:#fff;border:0;border-radius:8px;padding:11px 18p
 <section class="card"><h2>Procesos ETL</h2><table><tr><th>Corrida</th><th>Estado</th><th>Cargados</th><th>Duplicados</th><th>Rechazados</th><th>Inicio</th></tr>@foreach($etl as $e)<tr><td>{{ $e->id }}</td><td>{{ $e->estado }}</td><td>{{ $e->registros_cargados }}</td><td>{{ $e->duplicados }}</td><td>{{ $e->rechazados }}</td><td>{{ $e->iniciado_en }}</td></tr>@endforeach</table></section>
 <section class="card"><h2>Auditoría</h2><table><tr><th>Usuario</th><th>Rol</th><th>Acción</th><th>Recurso</th><th>Fecha</th></tr>@foreach($auditoria as $a)<tr><td>{{ $a->usuario_id }}</td><td>{{ $a->rol }}</td><td>{{ $a->accion }}</td><td>{{ $a->recurso }}</td><td>{{ $a->consultado_en }}</td></tr>@endforeach</table></section>
 <section class="card"><h2>Consultas OLAP</h2>@foreach(['drill-down','roll-up','slice','dice','pivot'] as $op)<a style="margin-right:12px" href="{{ route('dwh.olap',$op) }}">{{ $op }}</a>@endforeach</section>
-<section class="card"><h2>Fuentes oficiales de ingreso</h2><p class="muted">No se han cargado puntajes de corte oficiales. La configuración de metas y proyecciones permanecerá desactivada hasta contar con una fuente institucional verificable, carrera identificada y periodo de vigencia. No se precargan valores ficticios.</p></section>
+<section class="card"><h2>Metas y puntajes de ingreso por carrera</h2>
+<p class="muted">Selecciona una carrera sincronizada, registra el puntaje y cita la fuente. Marca SIMULADO cuando sea un dato de ejemplo. No se generan probabilidades de ingreso automáticas.</p>
+@if($carreras->isEmpty())
+<p class="muted">No hay carreras sincronizadas en el DWH. Ejecuta el ETL cuando el catálogo institucional de carreras tenga registros; no se pueden configurar metas para carreras inexistentes.</p>
+@endif
+<form method="POST" action="{{ route('dwh.admin.puntajes-ingreso') }}">@csrf
+<div class="grid">
+<div><label for="carrera_origen_id">Carrera</label><select id="carrera_origen_id" name="carrera_origen_id" required @disabled($carreras->isEmpty())><option value="">Selecciona una carrera</option>@foreach($carreras as $c)<option value="{{ $c->carrera_origen_id }}">{{ $c->carrera_nombre }}</option>@endforeach</select></div>
+<div><label for="puntaje_referencial">Puntaje referencial</label><input id="puntaje_referencial" name="puntaje_referencial" type="number" min="0" max="100000" step="0.001" required></div>
+<div><label for="fuente">Fuente verificable / referencia</label><input id="fuente" name="fuente" type="text" maxlength="255" required placeholder="Documento institucional, URL o resolución"></div>
+<div><label for="vigente_desde">Vigente desde</label><input id="vigente_desde" name="vigente_desde" type="date"></div>
+<div><label for="vigente_hasta">Vigente hasta</label><input id="vigente_hasta" name="vigente_hasta" type="date"></div>
+</div>
+<label style="margin-top:14px"><input type="checkbox" name="es_simulado" value="1"> Este puntaje es SIMULADO (dato de ejemplo)</label>
+<button type="submit" @disabled($carreras->isEmpty())>Guardar puntaje referencial</button>
+</form>
+@if($puntajesIngreso->isNotEmpty())
+<h3>Puntajes configurados</h3><table><tr><th>Carrera</th><th>Puntaje</th><th>Fuente</th><th>Vigencia</th><th>Tipo</th></tr>@foreach($puntajesIngreso as $p)<tr><td>{{ $p->carrera_nombre }}</td><td>{{ $p->puntaje_referencial }}</td><td>{{ $p->fuente }}</td><td>{{ $p->vigente_desde ?: 'Sin inicio' }} – {{ $p->vigente_hasta ?: 'Vigente' }}</td><td>{{ $p->es_simulado ? 'SIMULADO' : 'Fuente declarada' }}</td></tr>@endforeach</table>
+@endif
+</section>
 <a href="{{ route('panel') }}">Volver</a>
 </main></body></html>
