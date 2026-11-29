@@ -138,6 +138,8 @@ class DwhAnalyticsController extends Controller
 
         $data = $request->validate([
             'carrera_origen_id' => ['required', 'integer', 'exists:dwh_dim_carrera,carrera_origen_id'],
+            'proceso_admision' => ['required', 'regex:/^\\d{4}-(I|II)$/'],
+            'tipo_referencia' => ['required', 'in:ultimo_ingresante,minimo_reglamento'],
             'puntaje_referencial' => ['required', 'numeric', 'min:0', 'max:100000'],
             'fuente' => ['required', 'string', 'max:255'],
             'vigente_desde' => ['nullable', 'date'],
@@ -150,21 +152,26 @@ class DwhAnalyticsController extends Controller
         abort_unless($carrera, 422, 'La carrera seleccionada no tiene una versión actual en el DWH.');
 
         DB::table('dwh_config_puntajes_ingreso')->updateOrInsert(
-            ['carrera_origen_id' => $data['carrera_origen_id'], 'activo' => true],
+            [
+                'carrera_origen_id' => $data['carrera_origen_id'],
+                'proceso_admision' => $data['proceso_admision'],
+                'tipo_referencia' => $data['tipo_referencia'],
+                'vigente_desde' => $data['vigente_desde'] ?? null,
+            ],
             [
                 'carrera_nombre' => $carrera->carrera_nombre,
                 'puntaje_referencial' => $data['puntaje_referencial'],
                 'fuente' => $data['fuente'],
-                'vigente_desde' => $data['vigente_desde'] ?? null,
                 'vigente_hasta' => $data['vigente_hasta'] ?? null,
                 'es_simulado' => $request->boolean('es_simulado'),
+                'activo' => true,
                 'updated_at' => now(),
                 'created_at' => now(),
             ]
         );
 
         $this->auditar($user, '/analitica/admin/puntajes-ingreso');
-        return redirect()->route('dwh.admin')->with('status', 'Puntaje referencial guardado. La etiqueta SIMULADO se conserva cuando corresponde.');
+        return redirect()->route('dwh.admin')->with('status', 'Puntaje de referencia guardado para el proceso de admisión indicado.');
     }
 
     public function olap(string $operacion, AnalyticsService $analytics)
