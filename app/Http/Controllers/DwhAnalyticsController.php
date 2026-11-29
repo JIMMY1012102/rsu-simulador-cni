@@ -61,9 +61,10 @@ class DwhAnalyticsController extends Controller
                 return $a;
             });
         $calor = DB::table('dwh_fact_respuestas as r')->join('dwh_dim_tema as t','t.id','=','r.tema_id')
-            ->where('r.seccion_id', $seccion ?? -1)->select('t.tema_nombre')
+            ->join('dwh_dim_seccion as s', 's.id', '=', 'r.seccion_id')
+            ->where('r.seccion_id', $seccion ?? -1)->select('s.seccion_nombre', 't.tema_nombre')
             ->selectRaw('SUM(r.resultado = "incorrecta") fallas, COUNT(*) respuestas')
-            ->groupBy('t.tema_nombre')->orderByDesc('fallas')->get();
+            ->groupBy('s.seccion_nombre', 't.tema_nombre')->orderByDesc('fallas')->get();
         $calidad = DB::table('dwh_calidad_preguntas as q')->join('dwh_dim_pregunta as p','p.id','=','q.pregunta_id')
             ->where('q.respuestas_validas','>=',$configuration->get('calidad_min_respuestas'))->select('p.pregunta_origen_id','q.respuestas_validas','q.indice_dificultad','q.indice_discriminacion','q.interpretacion')->limit(100)->get();
         $this->auditar($user, '/analitica/docente');
