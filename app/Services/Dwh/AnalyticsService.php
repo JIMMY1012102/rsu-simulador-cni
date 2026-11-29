@@ -170,8 +170,14 @@ class AnalyticsService
         $checks = [
             ['dwh_fact_intentos', 'alumno_nulo', DB::table('dwh_fact_intentos')->whereNull('alumno_id')->count()],
             ['dwh_fact_intentos', 'fecha_nula', DB::table('dwh_fact_intentos')->whereNull('fecha_id')->count()],
+            ['dwh_fact_intentos', 'alumno_sin_dimension', DB::table('dwh_fact_intentos as f')->whereNotExists(fn ($q) => $q->selectRaw('1')->from('dwh_dim_alumno as a')->whereColumn('a.id', 'f.alumno_id'))->count()],
+            ['dwh_fact_intentos', 'fecha_sin_dimension', DB::table('dwh_fact_intentos as f')->whereNotExists(fn ($q) => $q->selectRaw('1')->from('dwh_dim_fecha as d')->whereColumn('d.id', 'f.fecha_id'))->count()],
             ['dwh_fact_respuestas', 'alumno_nulo', DB::table('dwh_fact_respuestas')->whereNull('alumno_id')->count()],
             ['dwh_fact_respuestas', 'fecha_nula', DB::table('dwh_fact_respuestas')->whereNull('fecha_id')->count()],
+            ['dwh_fact_respuestas', 'tema_sin_dimension', DB::table('dwh_fact_respuestas as f')->whereNotExists(fn ($q) => $q->selectRaw('1')->from('dwh_dim_tema as t')->whereColumn('t.id', 'f.tema_id'))->count()],
+            ['dwh_fact_respuestas', 'pregunta_sin_dimension', DB::table('dwh_fact_respuestas as f')->whereNotExists(fn ($q) => $q->selectRaw('1')->from('dwh_dim_pregunta as p')->whereColumn('p.id', 'f.pregunta_id'))->count()],
+            ['dwh_fact_respuestas', 'intento_sin_hecho', DB::table('dwh_fact_respuestas as f')->whereNotExists(fn ($q) => $q->selectRaw('1')->from('dwh_fact_intentos as i')->whereColumn('i.id', 'f.intento_id'))->count()],
+            ['dwh_fact_respuestas', 'resultado_no_reconocido', DB::table('dwh_fact_respuestas')->whereNotNull('resultado')->whereNotIn('resultado', ['correcta', 'incorrecta', 'en_blanco', 'doble_marca'])->count()],
             ['dwh_fact_respuestas', 'puntaje_negativo_estado_incompatible', DB::table('dwh_fact_respuestas')->where('puntaje_obtenido', '<', 0)->where(fn ($q) => $q->whereNull('resultado')->orWhere('resultado', '<>', 'incorrecta'))->count()],
         ];
         foreach ($checks as [$table, $rule, $count]) {
