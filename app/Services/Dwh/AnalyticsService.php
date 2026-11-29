@@ -32,17 +32,6 @@ class AnalyticsService
             ->get();
         $base['eventos'] = $events;
 
-        // Solo son válidos los intentos con al menos 30 respuestas efectivamente contestadas.
-        // Las preguntas en blanco no participan en este conteo.
-        $participacion = DB::table('dwh_fact_respuestas')
-            ->select('intento_id')
-            ->selectRaw("SUM(CASE WHEN resultado IN ('correcta', 'incorrecta', 'doble_marca') THEN 1 ELSE 0 END) AS contestadas")
-            ->groupBy('intento_id')
-            ->havingRaw(
-                "SUM(CASE WHEN resultado IN ('correcta', 'incorrecta', 'doble_marca') THEN 1 ELSE 0 END) >= ?",
-                [self::RESPUESTAS_MINIMAS_ESTABILIDAD]
-            );
-
         // El CV solo compara simulacros válidos y con exactamente la misma escala.
         $escala = DB::table('dwh_fact_intentos as f')
             ->joinSub($participacion, 'p', fn ($join) => $join->on('p.intento_id', '=', 'f.id'))
