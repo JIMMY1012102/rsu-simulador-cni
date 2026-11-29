@@ -197,7 +197,7 @@ class AnalyticsService
     {
         $queries = [
             'transaccional' => fn () => DB::table('intentos as i')->join('usuarios as u', 'u.id', '=', 'i.usuario_id')
-                ->whereIn('i.estado', ['finalizado', 'enviado_auto'])->count(),
+                ->whereIn('i.estado', ['finalizado', 'enviado_auto'])->whereNotNull('i.fecha_fin')->count(),
             'dwh' => fn () => DB::table('dwh_fact_intentos')->count(),
         ];
         $results = [];
