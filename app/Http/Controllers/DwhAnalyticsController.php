@@ -51,9 +51,13 @@ class DwhAnalyticsController extends Controller
         $alumnos = DB::table('dwh_fact_intentos as f')->join('dwh_dim_alumno as a','a.id','=','f.alumno_id')
             ->where('f.seccion_id', $seccion ?? -1)->select('a.id','a.codigo_mascarado')
             ->selectRaw('COUNT(*) simulacros, AVG(f.puntaje) promedio, STDDEV_POP(f.puntaje) dispersion')
-            ->groupBy('a.id','a.codigo_mascarado')->get()->map(function ($a) {
-                $limiteRiesgo = app(DwhConfiguration::class)->get('estabilidad_cv_amarillo') / 100;
+            ->groupBy('a.id','a.codigo_mascarado')->get()->map(function ($a) use ($configuration) {
+                $limiteRiesgo = $configuration->get('estabilidad_cv_amarillo') / 100;
                 $a->riesgo = $a->simulacros < 3 ? 'gris' : (((float) $a->promedio > 0 && ((float) $a->dispersion / abs((float) $a->promedio)) > $limiteRiesgo) ? 'rojo' : 'estable');
+                $a->temas_riesgo = DB::table('dwh_fact_respuestas as r')->join('dwh_dim_tema as t', 't.id', '=', 'r.tema_id')
+                    ->where('r.alumno_id', $a->id)->where('r.resultado', 'incorrecta')
+                    ->select('t.tema_nombre')->selectRaw('COUNT(*) as fallas')
+                    ->groupBy('t.id', 't.tema_nombre')->orderByDesc('fallas')->limit(3)->pluck('t.tema_nombre')->implode(', ');
                 return $a;
             });
         $calor = DB::table('dwh_fact_respuestas as r')->join('dwh_dim_tema as t','t.id','=','r.tema_id')
