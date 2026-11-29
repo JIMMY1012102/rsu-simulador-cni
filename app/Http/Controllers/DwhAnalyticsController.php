@@ -32,7 +32,8 @@ class DwhAnalyticsController extends Controller
             ->where(fn ($q) => $q->whereNull('vigente_desde')->orWhereDate('vigente_desde', '<=', today()))
             ->where(fn ($q) => $q->whereNull('vigente_hasta')->orWhereDate('vigente_hasta', '>=', today()))->get() : collect();
         $meta->each(function ($referencia) use ($ultimoPuntaje) {
-            $referencia->brecha = $ultimoPuntaje !== null ? (float) $referencia->puntaje_referencial - (float) $ultimoPuntaje : null;
+            $puntajeMinimo = $referencia->puntaje_minimo ?? $referencia->puntaje_referencial;
+            $referencia->brecha = $ultimoPuntaje !== null ? (float) $puntajeMinimo - (float) $ultimoPuntaje : null;
         });
         $this->auditar($user, '/analitica/alumno');
         return view('dwh.alumno', compact('user','estabilidad','temas','evolucion','planes','meta','ultimoPuntaje'));
@@ -139,8 +140,8 @@ class DwhAnalyticsController extends Controller
         $data = $request->validate([
             'carrera_origen_id' => ['required', 'integer', 'exists:dwh_dim_carrera,carrera_origen_id'],
             'proceso_admision' => ['required', 'regex:/^\d{4}-(I|II)$/'],
-            'tipo_referencia' => ['required', 'in:ultimo_ingresante,minimo_reglamento'],
-            'puntaje_referencial' => ['required', 'numeric', 'min:0', 'max:100000'],
+            'puntaje_minimo' => ['required', 'numeric', 'min:0', 'max:100000'],
+            'puntaje_maximo' => ['required', 'numeric', 'gte:puntaje_minimo', 'max:100000'],
             'fuente' => ['required', 'string', 'max:255'],
             'vigente_desde' => ['nullable', 'date'],
             'vigente_hasta' => ['nullable', 'date', 'after_or_equal:vigente_desde'],
@@ -155,12 +156,14 @@ class DwhAnalyticsController extends Controller
             [
                 'carrera_origen_id' => $data['carrera_origen_id'],
                 'proceso_admision' => $data['proceso_admision'],
-                'tipo_referencia' => $data['tipo_referencia'],
+                'tipo_referencia' => 'rango_min_max',
                 'vigente_desde' => $data['vigente_desde'] ?? null,
             ],
             [
                 'carrera_nombre' => $carrera->carrera_nombre,
-                'puntaje_referencial' => $data['puntaje_referencial'],
+                'puntaje_referencial' => $data['puntaje_minimo'],
+                'puntaje_minimo' => $data['puntaje_minimo'],
+                'puntaje_maximo' => $data['puntaje_maximo'],
                 'fuente' => $data['fuente'],
                 'vigente_hasta' => $data['vigente_hasta'] ?? null,
                 'es_simulado' => $request->boolean('es_simulado'),
