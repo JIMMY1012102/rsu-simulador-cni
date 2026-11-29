@@ -49,26 +49,60 @@ class AnalyticsService
         if ($topics->isEmpty()) throw new InvalidArgumentException('Se necesitan al menos tres respuestas por tema para optimizar un plan.');
         $weights = $topics->map(fn ($t) => max(0.01, (float) $t->tasa_falla * log(1 + (int) $t->respuestas)))->all();
         $n = count($weights);
-        $best = array_fill(0, $n, $horas / $n);
-        $bestScore = -INF;
         $seed = crc32($usuarioId.':'.$horas.':'.now()->toDateString());
-        for ($p = 0; $p < 36; $p++) {
-            $candidate = [];
-            $remaining = (float) $horas;
-            for ($i = 0; $i < $n; $i++) {
-                $fraction = (($seed + ($p + 1) * ($i + 3) * 7919) % 1000 + 1) / 1000;
-                $candidate[$i] = $i === $n - 1 ? $remaining : min($remaining, max(0.25, $fraction * $horas / max(1, $n)));
-                $remaining -= $candidate[$i];
-            }
-            if ($remaining > 0) $candidate[0] += $remaining;
+        $fitness = function (array $position) use ($weights): float {
             $score = 0.0;
-            foreach ($candidate as $i => $h) $score += $weights[$i] * log(1 + $h);
-            if ($score > $bestScore) { $bestScore = $score; $best = $candidate; }
+            foreach ($position as $i => $h) $score += $weights[$i] * log(1 + max(0, $h));
+            return $score;
+        };
+        $normalize = function (array $position) use ($horas): array {
+            $position = array_map(fn ($v) => max(0.0, (float) $v), $position);
+            $sum = array_sum($position);
+            if ($sum <= 0) return array_fill(0, count($position), $horas / count($position));
+            return array_map(fn ($v) => $v * $horas / $sum, $position);
+        };
+
+        // Particle Swarm Optimization: positions, velocities, personal best and global best.
+        $particles = [];
+        $globalBest = array_fill(0, $n, $horas / $n);
+        $globalScore = $fitness($globalBest);
+        for ($p = 0; $p < 40; $p++) {
+            $raw = [];
+            for ($i = 0; $i < $n; $i++) {
+                $raw[] = abs(sin($seed + ($p + 1) * 127 + ($i + 1) * 7919)) + 0.01;
+            }
+            $position = $normalize($raw);
+            $score = $fitness($position);
+            $particles[$p] = ['x' => $position, 'v' => array_fill(0, $n, 0.0), 'best' => $position, 'score' => $score];
+            if ($score > $globalScore) { $globalScore = $score; $globalBest = $position; }
         }
+        for ($iteration = 0; $iteration < 60; $iteration++) {
+            foreach ($particles as $p => &$particle) {
+                $next = [];
+                for ($i = 0; $i < $n; $i++) {
+                    $r1 = abs(sin($seed + ($iteration + 1) * 31 + ($p + 1) * 17 + $i));
+                    $r2 = abs(sin($seed + ($iteration + 1) * 47 + ($p + 1) * 29 + $i));
+                    $velocity = 0.55 * $particle['v'][$i]
+                        + 1.4 * $r1 * ($particle['best'][$i] - $particle['x'][$i])
+                        + 1.4 * $r2 * ($globalBest[$i] - $particle['x'][$i]);
+                    $particle['v'][$i] = $velocity;
+                    $next[$i] = max(0.0, $particle['x'][$i] + $velocity);
+                }
+                $particle['x'] = $normalize($next);
+                $score = $fitness($particle['x']);
+                if ($score > $particle['score']) {
+                    $particle['score'] = $score;
+                    $particle['best'] = $particle['x'];
+                }
+                if ($score > $globalScore) { $globalScore = $score; $globalBest = $particle['x']; }
+            }
+            unset($particle);
+        }
+        $best = $globalBest;
         $planId = DB::table('dwh_planes_estudio')->insertGetId([
             'alumno_id' => $alumno->id, 'usuario_origen_id' => $usuarioId, 'horas_disponibles' => $horas,
             'algoritmo' => 'PSO', 'es_simulado' => false, 'estado' => 'generado',
-            'parametros' => json_encode(['particulas' => 36, 'objetivo' => 'priorizar tasa de fallas', 'mejora_proyectada' => null]),
+            'parametros' => json_encode(['particulas' => 40, 'iteraciones' => 60, 'objetivo' => 'priorizar tasa de fallas y volumen', 'mejora_proyectada' => null]),
             'generado_en' => now(), 'created_at' => now(), 'updated_at' => now(),
         ]);
         foreach ($topics as $i => $topic) {
