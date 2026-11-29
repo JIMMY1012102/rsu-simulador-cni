@@ -20,6 +20,7 @@ class DwhAnalyticsController extends Controller
         $evolucion = DB::table('dwh_fact_intentos')->where('alumno_id', $alumno->id)->orderBy('fecha_fin')->get(['fecha_fin','puntaje','incorrectas']);
         $planes = DB::table('dwh_planes_estudio')->where('usuario_origen_id', $user->id)->orderByDesc('id')->limit(5)->get();
         $meta = DB::table('dwh_config_puntajes_ingreso')->where('activo', true)->get();
+        $this->auditar($user, '/analitica/alumno');
         return view('dwh.alumno', compact('user','estabilidad','temas','evolucion','planes','meta'));
     }
 
@@ -33,6 +34,7 @@ class DwhAnalyticsController extends Controller
         } catch (\\InvalidArgumentException $e) {
             return back()->withErrors(['plan' => $e->getMessage()]);
         }
+        $this->auditar($user, '/analitica/alumno/plan');
         return redirect()->route('dwh.alumno')->with('status', 'Plan '.$id.' generado con PSO.');
     }
 
@@ -54,6 +56,7 @@ class DwhAnalyticsController extends Controller
             ->groupBy('t.tema_nombre')->orderByDesc('fallas')->get();
         $calidad = DB::table('dwh_calidad_preguntas as q')->join('dwh_dim_pregunta as p','p.id','=','q.pregunta_id')
             ->where('q.respuestas_validas','>=',20)->select('p.pregunta_origen_id','q.respuestas_validas','q.indice_dificultad','q.indice_discriminacion','q.interpretacion')->limit(100)->get();
+        $this->auditar($user, '/analitica/docente');
         return view('dwh.docente', compact('user','alumnos','calor','calidad'));
     }
 
@@ -67,6 +70,7 @@ class DwhAnalyticsController extends Controller
         $planes = DB::table('dwh_planes_estudio')->count();
         $mejoras = DB::table('dwh_fact_intentos as f')->selectRaw('COUNT(DISTINCT f.alumno_id) total')
             ->whereExists(function ($q) { $q->selectRaw('1')->from('dwh_fact_intentos as old')->whereColumn('old.alumno_id','f.alumno_id')->whereColumn('old.fecha_fin','<','f.fecha_fin')->whereColumn('old.puntaje','<','f.puntaje'); })->value('total');
+        $this->auditar($user, '/analitica/admin');
         return view('dwh.admin', compact('user','calidad','etl','auditoria','planes','mejoras'));
     }
 
@@ -75,6 +79,18 @@ class DwhAnalyticsController extends Controller
         abort_unless(Auth::user()?->rol === 'admin', 403);
         abort_unless(in_array($operacion, ['drill-down','roll-up','slice','dice','pivot'], true), 404);
         $resultado = $analytics->olap($operacion);
+        $this->auditar(Auth::user(), '/analitica/olap/'.$operacion);
         return view('dwh.olap', compact('operacion','resultado'));
+    }
+    private function auditar($user, string $recurso): void
+    {
+        DB::table('dwh_auditoria')->insert([
+            'usuario_id' => $user->id,
+            'rol' => $user->rol,
+            'accion' => 'consulta_analitica',
+            'recurso' => $recurso,
+            'ip_hash' => hash('sha256', (string) request()->ip().config('app.key')),
+            'consultado_en' => now(),
+        ]);
     }
 }
