@@ -70,9 +70,23 @@ class AnalyticsService
         $config = app(DwhConfiguration::class);
         $verde = $config->get('estabilidad_cv_verde');
         $amarillo = max($verde, $config->get('estabilidad_cv_amarillo'));
-        $signal = $cv < $verde ? 'verde' : ($cv <= $amarillo ? 'amarillo' : 'rojo');
+        $signal = $this->clasificarSemaforo($cv, $verde, $amarillo);
 
         return ['semaforo' => $signal, 'variacion' => round($cv, 2), 'simulacros' => $scores->count(), 'eventos' => $events];
+    }
+
+    /**
+     * Clasifica el coeficiente de variación con los mismos límites usados
+     * por los dashboards de alumno y docente.
+     */
+    public function clasificarSemaforo(float $variacion, int $umbralVerde, int $umbralAmarillo): string
+    {
+        $umbralVerde = max(0, $umbralVerde);
+        $umbralAmarillo = max($umbralVerde, $umbralAmarillo);
+
+        return $variacion < $umbralVerde
+            ? 'verde'
+            : ($variacion <= $umbralAmarillo ? 'amarillo' : 'rojo');
     }
 
     public function temasDebiles(int $alumnoId, ?int $seccionId = null)
@@ -213,6 +227,77 @@ class AnalyticsService
             ]);
         }
         return $rows->count();
+    }
+
+    /**
+     * Cuenta alumnos cuyo primer simulacro posterior a su último plan
+     * supera el último simulacro previo, comparando exactamente la misma escala.
+     *
+     * Solo se considera el plan más reciente de cada alumno para evitar
+     * contabilizar varias veces a una misma persona.
+     */
+    public function alumnosConMejoraObservada(): int
+    {
+        $planes = DB::table('dwh_planes_estudio')
+            ->orderByDesc('generado_en')
+            ->orderByDesc('id')
+            ->get(['alumno_id', 'generado_en'])
+            ->unique('alumno_id');
+
+        $mejoras = 0;
+
+        foreach ($planes as $plan) {
+            $anterior = DB::table('dwh_fact_intentos as f')
+                ->join('dwh_dim_simulacro as s', 's.id', '=', 'f.simulacro_id')
+                ->where('f.alumno_id', $plan->alumno_id)
+                ->where('f.tipo', 'simulacro')
+                ->whereNotNull('f.fecha_fin')
+                ->whereNotNull('f.puntaje')
+                ->where('f.fecha_fin', '<=', $plan->generado_en)
+                ->orderByDesc('f.fecha_fin')
+                ->orderByDesc('f.id')
+                ->first([
+                    'f.puntaje',
+                    's.total_preguntas',
+                    's.puntaje_correcta',
+                    's.puntaje_incorrecta',
+                    's.puntaje_blanco',
+                ]);
+
+            if (!$anterior) {
+                continue;
+            }
+
+            $posteriorQuery = DB::table('dwh_fact_intentos as f')
+                ->join('dwh_dim_simulacro as s', 's.id', '=', 'f.simulacro_id')
+                ->where('f.alumno_id', $plan->alumno_id)
+                ->where('f.tipo', 'simulacro')
+                ->whereNotNull('f.fecha_fin')
+                ->whereNotNull('f.puntaje')
+                ->where('f.fecha_fin', '>', $plan->generado_en);
+
+            foreach ([
+                'total_preguntas' => $anterior->total_preguntas,
+                'puntaje_correcta' => $anterior->puntaje_correcta,
+                'puntaje_incorrecta' => $anterior->puntaje_incorrecta,
+                'puntaje_blanco' => $anterior->puntaje_blanco,
+            ] as $columna => $valor) {
+                $valor === null
+                    ? $posteriorQuery->whereNull('s.'.$columna)
+                    : $posteriorQuery->where('s.'.$columna, $valor);
+            }
+
+            $posterior = $posteriorQuery
+                ->orderBy('f.fecha_fin')
+                ->orderBy('f.id')
+                ->value('f.puntaje');
+
+            if ($posterior !== null && (float) $posterior > (float) $anterior->puntaje) {
+                $mejoras++;
+            }
+        }
+
+        return $mejoras;
     }
 
     public function reporteCalidad(bool $persistir = true): array
