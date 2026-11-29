@@ -52,3 +52,16 @@ Artisan::command('dwh:calidad {--min-respuestas=20}', function (\App\Services\Dw
     }
     $this->info('Reporte de calidad registrado.');
 })->purpose('Calcula índices descriptivos de preguntas y valida calidad del DWH');
+
+
+Artisan::command('dwh:similitudes', function (\App\Services\Dwh\AnalyticsService $analytics) {
+    $total = $analytics->detectarSimilitudes();
+    $this->info("Alertas para revisión generadas/actualizadas: {$total}. No constituyen evidencia de copia.");
+})->purpose('Detecta patrones de respuestas similares para revisión humana');
+
+Artisan::command('dwh:benchmark', function (\App\Services\Dwh\AnalyticsService $analytics) {
+    foreach ($analytics->benchmark() as $row) {
+        $this->line($row['origen'].': '.$row['duracion_ms'].' ms · filas='.$row['filas']);
+    }
+    $this->warn('Benchmark exploratorio: comparar varias corridas bajo el mismo hardware y carga.');
+})->purpose('Compara una consulta transaccional con su equivalente DWH');
