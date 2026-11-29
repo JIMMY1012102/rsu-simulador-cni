@@ -139,7 +139,7 @@ class AnalyticsService
             ['dwh_fact_intentos', 'fecha_nula', DB::table('dwh_fact_intentos')->whereNull('fecha_id')->count()],
             ['dwh_fact_respuestas', 'alumno_nulo', DB::table('dwh_fact_respuestas')->whereNull('alumno_id')->count()],
             ['dwh_fact_respuestas', 'fecha_nula', DB::table('dwh_fact_respuestas')->whereNull('fecha_id')->count()],
-            ['dwh_fact_respuestas', 'puntaje_respuesta_fuera_rango', DB::table('dwh_fact_respuestas')->where('puntaje_obtenido', '<', 0)->count()],
+            ['dwh_fact_respuestas', 'puntaje_negativo_estado_incompatible', DB::table('dwh_fact_respuestas')->where('puntaje_obtenido', '<', 0)->where(fn ($q) => $q->whereNull('resultado')->orWhere('resultado', '<>', 'incorrecta'))->count()],
         ];
         foreach ($checks as [$table, $rule, $count]) {
             if ($persistir) DB::table('dwh_reportes_calidad')->insert([
