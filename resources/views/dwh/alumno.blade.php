@@ -46,4 +46,12 @@ $y = $maxPuntaje > $minPuntaje ? 110 - ((($valor - $minPuntaje) / ($maxPuntaje -
 @endforeach
 </svg><p><small>Los puntos rojos indican intentos con respuestas incorrectas; verdes, sin incorrectas registradas.</small></p>
 @endif
-<table><tr><th>Fecha</th><th>Puntaje</th><th>Incorrectas</th></tr>@foreach($evolucion as $e)<tr><td>{{ $e->fecha_fin }}</td><td>{{ $e->puntaje }}</td><td>{{ $e->incorrectas }}</td></tr>@endforeach</table></section><section class="card"><h2>Metas de carrera</h2>@forelse($meta as $m)<p>{{ $m->carrera_nombre }}: {{ $m->puntaje_referencial }} ({{ $m->es_simulado ? 'SIMULADO' : 'Fuente: '.$m->fuente }})</p>@empty<p>No hay puntajes oficiales configurados; no se calcula probabilidad de ingreso.</p>@endforelse</section><a href="{{ route('panel') }}">Volver</a></main></body></html>
+<table><tr><th>Fecha</th><th>Puntaje</th><th>Incorrectas</th></tr>@foreach($evolucion as $e)<tr><td>{{ $e->fecha_fin }}</td><td>{{ $e->puntaje }}</td><td>{{ $e->incorrectas }}</td></tr>@endforeach</table></section><section class="card"><h2>Metas de carrera</h2>@forelse($meta as $m)<p><strong>{{ $m->carrera_nombre }}</strong> · Meta referencial: {{ $m->puntaje_referencial }} ({{ $m->es_simulado ? 'SIMULADO' : 'Fuente: '.$m->fuente }})</p>
+@if($m->brecha !== null)
+<p>Tu último puntaje: {{ number_format((float)$ultimoPuntaje,2) }} ·
+@if($m->brecha > 0)Brecha respecto a la meta: {{ number_format($m->brecha,2) }} puntos.
+@elseif($m->brecha < 0)Superas la meta referencial por {{ number_format(abs($m->brecha),2) }} puntos.
+@elseHas alcanzado el puntaje referencial.
+@endif</p>
+@else<p>Aún no hay un puntaje de intento para comparar.</p>@endif
+@empty<p>No hay un puntaje referencial vigente y configurado para la carrera asociada a tus intentos. No se calcula probabilidad de ingreso.</p>@endforelse</section><a href="{{ route('panel') }}">Volver</a></main></body></html>
