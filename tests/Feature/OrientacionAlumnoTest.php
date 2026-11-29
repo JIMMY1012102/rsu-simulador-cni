@@ -58,6 +58,11 @@ class OrientacionAlumnoTest extends TestCase
     {
         $alumno = $this->alumno('nuevo');
         $this->actingAs($alumno, 'web');
+        $this->post(route('alumno.area.guardar'), ['area_id' => $this->area('C')])
+            ->assertSessionHasErrors('carrera_id');
+        $this->assertDatabaseHas('usuarios', [
+            'id' => $alumno->id, 'area_postulacion_id' => null, 'carrera_id' => null,
+        ]);
         $this->post(route('alumno.area.guardar'), [
             'area_id' => $this->area('C'),
             'carrera_id' => $this->carrera('Ingeniería de Sistemas'),
@@ -156,7 +161,7 @@ class OrientacionAlumnoTest extends TestCase
         $this->post(route('examen.iniciar', $simulacroId))->assertForbidden();
     }
 
-    public function test_elegir_area_una_vez_muestra_panel_y_recuerda_eleccion_sin_carrera(): void
+    public function test_elegir_area_una_vez_muestra_panel_y_recuerda_area_y_carrera(): void
     {
         $estudiante = $this->alumno('primer_ingreso');
         $this->post('/login', ['usuario' => 'primer_ingreso', 'password' => 'ClaveCNI2026!'])
