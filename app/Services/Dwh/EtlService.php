@@ -78,6 +78,8 @@ class EtlService
                     ->whereIn('i.estado',['finalizado','enviado_auto'])->whereNotNull('i.fecha_fin')
                     ->whereExists(fn ($q) => $q->selectRaw('1')->from('dwh_fact_intentos as f')->whereColumn('f.intento_origen_id','i.id'))
                     ->count();
+                // Los intentos ya presentes también fueron leídos y omitidos por idempotencia.
+                $stats['leidos'] += $stats['duplicados'];
                 $attempts = DB::table('intentos as i')->join('usuarios as u','u.id','=','i.usuario_id')
                     ->leftJoin('carreras as c','c.id','=','i.carrera_id')
                     ->leftJoin('areas_postulacion as ap','ap.id','=','c.area_postulacion_id')
@@ -114,20 +116,6 @@ class EtlService
                     $exists ? null : $stats['cargados']++;
                     $factIntentoId = DB::table('dwh_fact_intentos')->where('intento_origen_id', $i->id)->value('id');
 
-                    $previous = DB::table('dwh_fact_intentos')->where('alumno_id', $alumnoId)
-                        ->where('id', '<>', $factIntentoId)->whereNotNull('puntaje')
-                        ->where('fecha_fin', '<', $i->fecha_fin)->orderByDesc('fecha_fin')->first();
-                    $caidaMinima = app(DwhConfiguration::class)->get('caida_brusca_pct');
-                    if ($previous && (float) $previous->puntaje > 0
-                        && (float) $i->puntaje_total <= (float) $previous->puntaje * (1 - ($caidaMinima / 100))) {
-                        $variation = (((float) $i->puntaje_total - (float) $previous->puntaje) / abs((float) $previous->puntaje)) * 100;
-                        DB::table('dwh_eventos_estabilidad')->insert([
-                            'alumno_id' => $alumnoId, 'intento_origen_id' => $i->id,
-                            'puntaje_anterior' => $previous->puntaje, 'puntaje_actual' => $i->puntaje_total,
-                            'variacion_porcentual' => round($variation, 3), 'semaforo' => 'rojo',
-                            'detectado_en' => now(), 'es_simulado' => false, 'created_at' => now(), 'updated_at' => now(),
-                        ]);
-                    }
                     DB::table('dwh_stg_intentos')->where('etl_run_id', $runId)
                         ->where('intento_origen_id', $i->id)->update(['procesado' => true]);
 
@@ -151,6 +139,31 @@ class EtlService
                     }
                 }
             });
+            // Reevalúa el historial completo de forma idempotente. Esto también recupera
+            // eventos de intentos que ya estaban cargados antes de habilitar esta detección.
+            $eventos = app(DwhStabilityEventDetector::class)->detectar(
+                DB::table('intentos as i')
+                    ->join('simulacros as s', 's.id', '=', 'i.simulacro_id')
+                    ->join('dwh_dim_alumno as a', 'a.usuario_origen_id', '=', 'i.usuario_id')
+                    ->where('i.tipo', 'simulacro')
+                    ->whereIn('i.estado', ['finalizado', 'enviado_auto'])
+                    ->whereNotNull('i.fecha_fin')
+                    ->whereNotNull('i.puntaje_total')
+                    ->select(
+                        'i.id as intento_origen_id', 'i.usuario_id', 'a.id as alumno_id',
+                        'i.tipo', 'i.total_preguntas', 'i.puntaje_total',
+                        's.puntaje_correcta', 's.puntaje_incorrecta', 's.puntaje_blanco'
+                    )
+                    ->orderBy('i.usuario_id')->orderBy('i.fecha_fin')->orderBy('i.id')->cursor(),
+                app(DwhConfiguration::class)->get('caida_brusca_pct')
+            );
+            foreach ($eventos as $evento) {
+                DB::table('dwh_eventos_estabilidad')->insertOrIgnore($evento + [
+                    'detectado_en' => now(), 'es_simulado' => false,
+                    'created_at' => now(), 'updated_at' => now(),
+                ]);
+            }
+
             $summaries = DB::table('dwh_fact_respuestas as r')
                 ->join('dwh_dim_fecha as d', 'd.id', '=', 'r.fecha_id')
                 ->select('d.fecha', 'r.seccion_id', 'r.tema_id')
