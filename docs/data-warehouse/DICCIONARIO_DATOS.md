@@ -54,7 +54,7 @@ Medidas aditivas: conteos, correctas, incorrectas, blancos, puntaje obtenido y d
 | \`dwh_fact_respuestas.resultado\` | \`respuestas_estudiante.estado_respuesta\` | Conserva estado de respuesta |
 | \`dwh_fact_respuestas.tema_id\` | \`preguntas.tema_id\` | Lookup a dimensión tema |
 
-El linaje está instrumentado para los mapeos principales anteriores; no debe presentarse como linaje exhaustivo de cada columna. Los siguientes incrementos deben añadir los mapeos faltantes a medida que se incorporen transformaciones.
+El reporte de calidad comprueba nulos críticos, dimensiones faltantes, hechos de respuesta sin intento, estados de respuesta no reconocidos y penalizaciones negativas incompatibles con el resultado. El linaje está instrumentado para los mapeos principales anteriores; no debe presentarse como linaje exhaustivo de cada columna. Los siguientes incrementos deben añadir los mapeos faltantes a medida que se incorporen transformaciones.
 
 ## Índices y claves de acceso
 - Dimensiones: índices/únicos en identificadores de origen; carrera tiene índice compuesto por carrera y vigencia actual.
