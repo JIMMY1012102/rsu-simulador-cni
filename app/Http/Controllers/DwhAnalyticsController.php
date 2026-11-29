@@ -25,18 +25,53 @@ class DwhAnalyticsController extends Controller
             $plan->detalles = DB::table('dwh_plan_detalles as d')->join('dwh_dim_tema as t', 't.id', '=', 'd.tema_id')->where('d.plan_id', $plan->id)->get(['t.tema_nombre','d.horas_asignadas','d.tasa_falla_base']);
         });
         $carreraOrigen = DB::table('dwh_fact_intentos as f')->join('dwh_dim_carrera as c', 'c.id', '=', 'f.carrera_id')
-            ->where('f.alumno_id', $alumno->id)->whereNotNull('f.carrera_id')->orderByDesc('f.fecha_fin')->value('c.carrera_origen_id');
-        $ultimoPuntaje = $carreraOrigen ? DB::table('dwh_fact_intentos as f')->join('dwh_dim_carrera as c', 'c.id', '=', 'f.carrera_id')
-            ->where('f.alumno_id', $alumno->id)->where('c.carrera_origen_id', $carreraOrigen)->orderByDesc('f.fecha_fin')->value('f.puntaje') : null;
+            ->where('f.alumno_id', $alumno->id)->whereNotNull('f.carrera_id')
+            ->orderByDesc('f.fecha_fin')->value('c.carrera_origen_id');
+
+        // Solo comparar intentos cuya configuración reproduce la escala de referencia UNMSM.
+        $intentoComparable = $carreraOrigen ? DB::table('dwh_fact_intentos as f')
+            ->join('dwh_dim_carrera as c', 'c.id', '=', 'f.carrera_id')
+            ->join('intentos as i', 'i.id', '=', 'f.intento_origen_id')
+            ->join('simulacros as s', 's.id', '=', 'i.simulacro_id')
+            ->where('f.alumno_id', $alumno->id)
+            ->where('c.carrera_origen_id', $carreraOrigen)
+            ->where('i.tipo', 'simulacro')
+            ->where('s.total_preguntas', \\App\\Services\\Dwh\\AdmissionScoreComparator::TOTAL_PREGUNTAS)
+            ->where('s.puntaje_correcta', \\App\\Services\\Dwh\\AdmissionScoreComparator::PUNTAJE_CORRECTA)
+            ->where('s.puntaje_incorrecta', \\App\\Services\\Dwh\\AdmissionScoreComparator::PUNTAJE_INCORRECTA)
+            ->where('s.puntaje_blanco', \\App\\Services\\Dwh\\AdmissionScoreComparator::PUNTAJE_BLANCO)
+            ->whereNotNull('f.puntaje')->orderByDesc('f.fecha_fin')
+            ->first(['f.puntaje', 'f.fecha_fin']) : null;
+
+        $ultimoPuntaje = $intentoComparable?->puntaje;
+        $fechaPuntajeComparable = $intentoComparable?->fecha_fin;
+        $hayIntentosCarrera = $carreraOrigen ? DB::table('dwh_fact_intentos as f')
+            ->join('dwh_dim_carrera as c', 'c.id', '=', 'f.carrera_id')
+            ->where('f.alumno_id', $alumno->id)->where('c.carrera_origen_id', $carreraOrigen)
+            ->whereNotNull('f.puntaje')->exists() : false;
+
         $meta = $carreraOrigen ? DB::table('dwh_config_puntajes_ingreso')->where('carrera_origen_id', $carreraOrigen)->where('activo', true)
             ->where(fn ($q) => $q->whereNull('vigente_desde')->orWhereDate('vigente_desde', '<=', today()))
-            ->where(fn ($q) => $q->whereNull('vigente_hasta')->orWhereDate('vigente_hasta', '>=', today()))->get() : collect();
-        $meta->each(function ($referencia) use ($ultimoPuntaje) {
-            $puntajeMinimo = $referencia->puntaje_minimo ?? $referencia->puntaje_referencial;
-            $referencia->brecha = $ultimoPuntaje !== null ? (float) $puntajeMinimo - (float) $ultimoPuntaje : null;
+            ->where(fn ($q) => $q->whereNull('vigente_hasta')->orWhereDate('vigente_hasta', '>=', today()))
+            ->orderByDesc('proceso_admision')->get() : collect();
+
+        $comparador = app(\\App\\Services\\Dwh\\AdmissionScoreComparator::class);
+        $meta->each(function ($referencia) use ($ultimoPuntaje, $comparador) {
+            $resultado = $comparador->comparar(
+                $ultimoPuntaje !== null ? (float) $ultimoPuntaje : null,
+                (float) ($referencia->puntaje_minimo ?? $referencia->puntaje_referencial),
+                $referencia->puntaje_maximo !== null ? (float) $referencia->puntaje_maximo : null
+            );
+            $referencia->estado_comparacion = $resultado['estado'];
+            $referencia->brecha = $resultado['brecha'];
+            $referencia->exceso = $resultado['exceso'];
         });
+
         $this->auditar($user, '/analitica/alumno');
-        return view('dwh.alumno', compact('user','estabilidad','temas','evolucion','planes','meta','ultimoPuntaje'));
+        return view('dwh.alumno', compact(
+            'user', 'estabilidad', 'temas', 'evolucion', 'planes', 'meta',
+            'ultimoPuntaje', 'fechaPuntajeComparable', 'hayIntentosCarrera'
+        ));
     }
 
     public function generarPlan(Request $request, AnalyticsService $analytics)
