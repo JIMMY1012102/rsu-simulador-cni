@@ -34,3 +34,10 @@ Artisan::command('intentos:cerrar-vencidos', function (IntentoService $servicio)
 })->purpose('Finaliza y califica los intentos cuyo tiempo terminó');
 
 Schedule::command('intentos:cerrar-vencidos')->everyMinute()->withoutOverlapping();
+
+Artisan::command('dwh:etl', function (EtlService $etl) {
+    $resultado = $etl->ejecutar();
+    $this->info('ETL completado. Corrida '.$resultado['run_id'].': '.$resultado['cargados'].' cargados, '.$resultado['duplicados'].' duplicados, '.$resultado['rechazados'].' rechazados.');
+})->purpose('Ejecuta la carga incremental e idempotente del Data Warehouse CNI');
+
+Schedule::command('dwh:etl')->hourly()->withoutOverlapping();
