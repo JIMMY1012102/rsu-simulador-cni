@@ -40,6 +40,7 @@ class DwhTeacherStabilityScopeTest extends TestCase
 
         Schema::create('dwh_fact_intentos', function (Blueprint $table) {
             $table->id();
+            $table->unsignedBigInteger('intento_origen_id');
             $table->unsignedBigInteger('alumno_id');
             $table->unsignedBigInteger('seccion_id')->nullable();
             $table->unsignedBigInteger('simulacro_id')->nullable();
@@ -57,6 +58,7 @@ class DwhTeacherStabilityScopeTest extends TestCase
         Schema::create('dwh_eventos_estabilidad', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('alumno_id');
+            $table->unsignedBigInteger('intento_origen_id')->nullable();
             $table->dateTime('detectado_en');
         });
 
@@ -91,6 +93,7 @@ class DwhTeacherStabilityScopeTest extends TestCase
         foreach ($intentos as $index => [$alumnoId, $seccionId, $puntaje, $fecha]) {
             DB::table('dwh_fact_intentos')->insert([
                 'id' => $index + 1,
+                'intento_origen_id' => $index + 1,
                 'alumno_id' => $alumnoId,
                 'seccion_id' => $seccionId,
                 'simulacro_id' => 1,
