@@ -104,7 +104,20 @@ class AnalyticsService
             $convergencia[] = $globalScore;
         }
         $best = $globalBest;
-        $greedy = $normalize($weights);
+        // Línea base voraz: asigna una hora por paso al tema con mayor ganancia marginal.
+        $greedy = array_fill(0, $n, 0.0);
+        for ($hour = 0; $hour < $horas; $hour++) {
+            $bestIndex = 0;
+            $bestMarginal = -INF;
+            foreach ($weights as $index => $weight) {
+                $marginal = $weight / (1 + $greedy[$index]);
+                if ($marginal > $bestMarginal) {
+                    $bestMarginal = $marginal;
+                    $bestIndex = $index;
+                }
+            }
+            $greedy[$bestIndex] += 1;
+        }
         $greedyScore = $fitness($greedy);
         $psoScore = $fitness($best);
         $planId = DB::table('dwh_planes_estudio')->insertGetId([
