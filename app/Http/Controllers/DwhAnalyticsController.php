@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\Dwh\AnalyticsService;
+use App\Services\Dwh\DwhConfiguration;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
