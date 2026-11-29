@@ -79,5 +79,5 @@ Los cambios quedan en \`dwh_configuracion\` y se aplican a cálculos/corridas po
 - Las alertas de similitud no prueban copia.
 - La comparación antes/después no atribuye causalidad al PSO.
 - La mejora observada se calcula comparando el último plan de cada alumno con intentos posteriores respecto del último intento previo; no demuestra causalidad ni experimento controlado.
-- El PSO guarda 61 puntos de convergencia (estado inicial + 60 iteraciones) y compara su función objetivo con una línea base proporcional voraz. La puntuación de esa función objetivo no es un puntaje académico.
+- El PSO guarda 61 puntos de convergencia (estado inicial + 60 iteraciones) y compara su función objetivo con una línea base voraz discreta por ganancia marginal. La puntuación de esa función objetivo no es un puntaje académico.
 - La validez de la estabilidad y umbrales requiere aprobación académica/institucional.
