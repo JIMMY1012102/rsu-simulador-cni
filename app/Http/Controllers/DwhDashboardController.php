@@ -44,7 +44,7 @@ class DwhDashboardController extends Controller
 
         $evolucion = (clone $base)->join('dwh_dim_fecha as d', 'd.id', '=', 'f.fecha_id')
             ->selectRaw('d.fecha, AVG(f.puntaje) promedio, COUNT(*) intentos')
-            ->groupBy('d.fecha')->orderBy('d.fecha')->limit(30)->get();
+            ->groupBy('d.fecha')->orderByDesc('d.fecha')->limit(30)->get()->reverse()->values();
 
         $temas = DB::table('dwh_fact_respuestas as r')
             ->join('dwh_dim_tema as t', 't.id', '=', 'r.tema_id')
