@@ -49,10 +49,15 @@ class EtlService
                     ])
                 );
 
+                $stats['duplicados'] = DB::table('intentos as i')
+                    ->whereIn('i.estado',['finalizado','enviado_auto'])->whereNotNull('i.fecha_fin')
+                    ->whereExists(fn ($q) => $q->selectRaw('1')->from('dwh_fact_intentos as f')->whereColumn('f.intento_origen_id','i.id'))
+                    ->count();
                 $attempts = DB::table('intentos as i')->join('usuarios as u','u.id','=','i.usuario_id')
                     ->leftJoin('carreras as c','c.id','=','i.carrera_id')
                     ->leftJoin('areas_postulacion as ap','ap.id','=','c.area_postulacion_id')
                     ->whereIn('i.estado',['finalizado','enviado_auto'])->whereNotNull('i.fecha_fin')
+                    ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('dwh_fact_intentos as f')->whereColumn('f.intento_origen_id','i.id'))
                     ->select('i.*','u.seccion_id','c.nombre as carrera_nombre','c.area_postulacion_id','ap.nombre as area_postulacion_nombre')
                     ->orderBy('i.id')->get();
 
@@ -77,7 +82,7 @@ class EtlService
                         'tipo'=>$i->tipo,'fecha_inicio'=>$i->fecha_inicio,'fecha_fin'=>$i->fecha_fin,
                         'etl_run_id'=>$runId,'created_at'=>now(),'updated_at'=>now(),
                     ]);
-                    $exists ? $stats['duplicados']++ : $stats['cargados']++;
+                    $exists ? null : $stats['cargados']++;
 
                     $answers = DB::table('respuestas_estudiante as re')->join('preguntas as p','p.id','=','re.pregunta_id')
                         ->join('temas as t','t.id','=','p.tema_id')->where('re.intento_id',$i->id)
