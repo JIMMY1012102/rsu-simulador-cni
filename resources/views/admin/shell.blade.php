@@ -31,6 +31,12 @@
                     <span class="cni-nav__icon" aria-hidden="true">⇧</span><span>Importar alumnos</span>
                 </a>
             </nav>
+            <div class="cni-nav-caption">ANALÍTICA Y DATA WAREHOUSE</div>
+            <nav class="cni-nav" aria-label="Analítica institucional">
+                <a href="{{ route('dwh.admin') }}" @class(['cni-nav__link', 'is-current' => request()->routeIs('dwh.admin') || request()->routeIs('dwh.olap')]) @if(request()->routeIs('dwh.admin', 'dwh.olap')) aria-current="page" @endif>
+                    <span class="cni-nav__icon" aria-hidden="true">▥</span><span>Panel de analítica</span>
+                </a>
+            </nav>
         </div>
         <div class="cni-sidebar__mascota" aria-hidden="true"><img src="{{ asset('images/gatito-menu-admin.webp') }}" alt="" width="431" height="500"></div>
     </aside>
