@@ -366,6 +366,19 @@
     font-weight: 600;
 }
 
+.selector-page__error {
+    width: min(100%, 900px);
+    margin: 0 auto 12px;
+    padding: 10px 14px;
+    border: 1px solid #b42318;
+    border-radius: 12px;
+    color: #8f1d18;
+    background: #fff1f0;
+    text-align: center;
+    font-size: .88rem;
+    font-weight: 700;
+}
+
 .selector-page__sin-areas {
     grid-column: 1 / -1;
     padding: 35px 18px;
