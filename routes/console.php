@@ -44,7 +44,7 @@ Artisan::command('dwh:etl', function (EtlService $etl) {
 Schedule::command('dwh:etl')->hourly()->withoutOverlapping();
 
 
-Artisan::command('dwh:calidad {--min-respuestas=20}', function (\\App\\Services\\Dwh\\AnalyticsService $analytics) {
+Artisan::command('dwh:calidad {--min-respuestas=20}', function (\App\Services\Dwh\AnalyticsService $analytics) {
     $minimo = max(1, (int) $this->option('min-respuestas'));
     $this->info('Preguntas evaluadas: '.$analytics->calidadPreguntas($minimo));
     foreach ($analytics->reporteCalidad() as $row) {
