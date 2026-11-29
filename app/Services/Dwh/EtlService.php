@@ -212,6 +212,11 @@ class EtlService
         $current = DB::table('dwh_dim_carrera')->where('carrera_origen_id', $i->carrera_id)
             ->where('es_actual', true)->orderByDesc('vigente_desde')->first();
 
+        if ($current && $date === $current->vigente_desde) {
+            DB::table('dwh_dim_carrera')->where('id', $current->id)->update($attributes + ['updated_at' => now()]);
+            return (int) $current->id;
+        }
+
         if ($current && $date > $current->vigente_desde) {
             $previousDay = Carbon::parse($date)->subDay()->toDateString();
             DB::table('dwh_dim_carrera')->where('id', $current->id)->update([
