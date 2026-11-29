@@ -9,7 +9,7 @@ body{font-family:system-ui,-apple-system,sans-serif;background:#f4f6fa;color:#18
 <section class="grid">
 <div class="card"><div class="muted">Intentos analizados</div><div class="kpi">{{ number_format($kpis['intentos']) }}</div></div>
 <div class="card"><div class="muted">Puntaje promedio</div><div class="kpi">{{ $kpis['promedio'] === null ? '—' : number_format((float)$kpis['promedio'],2) }}</div></div>
-<div class="card"><div class="muted">{{ $user->rol === 'estudiante' ? 'Tus intentos' : 'Alumnos analizados' }}</div><div class="kpi">{{ number_format($kpis['alumnos']) }}</div></div>
+<div class="card"><div class="muted">{{ $user->rol === 'estudiante' ? 'Respuestas analizadas' : 'Alumnos analizados' }}</div><div class="kpi">{{ number_format($user->rol === 'estudiante' ? $kpis['respuestas'] : $kpis['alumnos']) }}</div></div>
 </section>
 <div class="columns">
 <section class="card"><h2>Evolución del rendimiento</h2><table><thead><tr><th>Fecha</th><th>Promedio</th><th>Intentos</th></tr></thead><tbody>
