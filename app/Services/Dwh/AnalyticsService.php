@@ -11,7 +11,7 @@ class AnalyticsService
     {
         $alumno = DB::table('dwh_dim_alumno')->where('usuario_origen_id', $usuarioId)->first();
         if (!$alumno) {
-            return ['semaforo' => 'gris', 'variacion' => null, 'simulacros' => 0, 'eventos' => collect()];
+            return ['semaforo' => 'gris', 'variacion' => null, 'promedio' => null, 'simulacros' => 0, 'eventos' => collect()];
         }
 
         $events = DB::table('dwh_eventos_estabilidad')
@@ -36,7 +36,7 @@ class AnalyticsService
             ]);
 
         if (!$escala) {
-            return ['semaforo' => 'gris', 'variacion' => null, 'simulacros' => 0, 'eventos' => $events];
+            return ['semaforo' => 'gris', 'variacion' => null, 'promedio' => null, 'simulacros' => 0, 'eventos' => $events];
         }
 
         $scores = DB::table('dwh_fact_intentos as f')
@@ -56,13 +56,19 @@ class AnalyticsService
             ->values();
 
         if ($scores->count() < 3) {
-            return ['semaforo' => 'gris', 'variacion' => null, 'simulacros' => $scores->count(), 'eventos' => $events];
+            return [
+                'semaforo' => 'gris',
+                'variacion' => null,
+                'promedio' => $scores->isNotEmpty() ? round((float) $scores->avg(), 3) : null,
+                'simulacros' => $scores->count(),
+                'eventos' => $events,
+            ];
         }
 
         $avg = (float) $scores->avg();
         // El coeficiente de variación no es interpretable con media cero o negativa.
         if ($avg <= 0) {
-            return ['semaforo' => 'gris', 'variacion' => null, 'simulacros' => $scores->count(), 'eventos' => $events];
+            return ['semaforo' => 'gris', 'variacion' => null, 'promedio' => round($avg, 3), 'simulacros' => $scores->count(), 'eventos' => $events];
         }
 
         $std = sqrt($scores->reduce(fn ($carry, $v) => $carry + (((float) $v - $avg) ** 2), 0) / $scores->count());
@@ -72,7 +78,7 @@ class AnalyticsService
         $amarillo = max($verde, $config->get('estabilidad_cv_amarillo'));
         $signal = $this->clasificarSemaforo($cv, $verde, $amarillo);
 
-        return ['semaforo' => $signal, 'variacion' => round($cv, 2), 'simulacros' => $scores->count(), 'eventos' => $events];
+        return ['semaforo' => $signal, 'variacion' => round($cv, 2), 'promedio' => round($avg, 3), 'simulacros' => $scores->count(), 'eventos' => $events];
     }
 
     /**
