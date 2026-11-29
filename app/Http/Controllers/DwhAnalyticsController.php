@@ -165,8 +165,10 @@ class DwhAnalyticsController extends Controller
         return view('dwh.docente', compact('user','alumnos','calor','temasCalor','calidad','umbralVerde','umbralAmarillo','minimoCalidad'));
     }
 
-    public function administrador(AnalyticsService $analytics, DwhConfiguration $configuration)
+    public function administrador(Request $request, AnalyticsService $analytics, DwhConfiguration $configuration)
     {
+        $seccion = $request->route('seccion') ?: 'resumen';
+        abort_unless(in_array($seccion, ['resumen', 'modelo', 'etl', 'calidad', 'estabilidad', 'auditoria', 'configuracion'], true), 404);
         $user = Auth::user();
         abort_unless($user && $user->rol === 'admin' && $user->activo, 403);
         $calidad = $analytics->reporteCalidad(false);
@@ -175,14 +177,12 @@ class DwhAnalyticsController extends Controller
         $linaje = DB::table('dwh_linaje')->orderByDesc('id')->limit(20)->get();
         $benchmark = DB::table('dwh_benchmark_consultas')->orderByDesc('medido_en')->limit(20)->get();
         $auditoria = DB::table('dwh_auditoria')->orderByDesc('consultado_en')->limit(50)->get();
-        $planes = DB::table('dwh_planes_estudio')->count();
-        $mejoras = $analytics->alumnosConMejoraObservada();
         $config = $configuration->all();
         $carreras = DB::table('dwh_dim_carrera')->where('es_actual', true)->orderBy('carrera_nombre')->get(['carrera_origen_id', 'carrera_nombre']);
         $puntajesIngreso = DB::table('dwh_config_puntajes_ingreso')->where('activo', true)->orderBy('carrera_nombre')->get();
         $similitudes = DB::table('dwh_alertas_similitud')->orderByDesc('detectado_en')->limit(50)->get();
         $this->auditar($user, '/analitica/admin');
-        return view('dwh.admin', compact('user','calidad','etl','etlErrores','linaje','benchmark','auditoria','planes','mejoras','config','carreras','puntajesIngreso','similitudes'));
+        return view('dwh.admin', compact('user','seccion','calidad','etl','etlErrores','linaje','benchmark','auditoria','config','carreras','puntajesIngreso','similitudes'));
     }
 
 

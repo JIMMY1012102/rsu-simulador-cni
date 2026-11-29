@@ -1,1 +1,24 @@
-<!doctype html><html lang="es"><head><meta charset="utf-8"><title>OLAP {{ $operacion }}</title><style>body{font-family:system-ui;margin:30px}table{border-collapse:collapse;width:100%}td,th{padding:8px;border-bottom:1px solid #ddd;text-align:left}</style></head><body><h1>OLAP · {{ $operacion }}</h1><p>Resultado calculado desde tablas dwh_*.</p>@if($resultado->isNotEmpty())<table><tr>@foreach(array_keys((array)$resultado->first()) as $col)<th>{{ $col }}</th>@endforeach</tr>@foreach($resultado as $row)<tr>@foreach((array)$row as $value)<td>{{ $value }}</td>@endforeach</tr>@endforeach</table>@else<p>No hay datos para esta operación.</p>@endif<a href="{{ route('dwh.admin') }}">Volver</a></body></html>
+@extends('dwh.shell')
+
+@php
+    $seccion = 'modelo';
+    $etiqueta = strtoupper($operacion);
+@endphp
+
+@section('dwh-page', 'OLAP · '.$etiqueta)
+
+@section('dwh-content')
+<div class="dwh-page-heading">
+    <div><span class="dwh-eyebrow">Análisis multidimensional</span><h1>Operación OLAP · {{ $etiqueta }}</h1><p>Resultado calculado desde las tablas del Data Warehouse.</p></div>
+</div>
+<section class="dwh-panel">
+    @if($resultado->isNotEmpty())
+        <div class="dwh-table-wrap"><table class="dwh-table"><thead><tr>@foreach(array_keys((array)$resultado->first()) as $col)<th>{{ $col }}</th>@endforeach</tr></thead><tbody>
+        @foreach($resultado as $row)<tr>@foreach((array)$row as $value)<td>{{ $value }}</td>@endforeach</tr>@endforeach
+        </tbody></table></div>
+    @else
+        <div class="dwh-empty">No hay datos disponibles para esta operación.</div>
+    @endif
+</section>
+<a class="cni-button cni-button--secondary" href="{{ route('dwh.admin', ['seccion' => 'modelo']) }}">Volver al modelo estrella</a>
+@endsection
