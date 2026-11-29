@@ -54,7 +54,7 @@ Consultar `DICCIONARIO_DATOS.md` para grano, medidas, mapeos, índices y límite
 ## Mejoras de la iteración de cierre
 - El panel docente presenta la sección y el tema en el mapa de calor, y muestra hasta tres temas con más fallas por alumno seudonimizado en riesgo.
 - La evolución del alumno muestra una línea de puntajes con puntos rojos cuando el intento registra respuestas incorrectas.
-- Los planes nuevos guardan 61 valores de convergencia (estado inicial + 60 iteraciones) y una comparación de la función objetivo PSO frente a una asignación proporcional voraz. Se visualiza como información del algoritmo, no como evidencia de mejora académica.
+- Los planes nuevos guardan 61 valores de convergencia (estado inicial + 60 iteraciones) y una comparación de la función objetivo PSO frente a una asignación voraz discreta por ganancia marginal. Se visualiza como información del algoritmo, no como evidencia de mejora académica.
 - La métrica administrativa de alumnos con mejora compara el último plan de cada alumno con intentos posteriores frente al último intento anterior al plan. Es descriptiva y no causal.
 - Los valores de configuración se administran mediante un formulario desplegable protegido para admin y se aplican a cálculos/ETL posteriores.
 - El administrador puede registrar puntajes referenciales por carrera desde un desplegable de carreras existentes en el DWH, con fuente, vigencia y marca `SIMULADO`. El alumno compara su último puntaje con el valor vigente de su carrera. No se calcula probabilidad de ingreso.
