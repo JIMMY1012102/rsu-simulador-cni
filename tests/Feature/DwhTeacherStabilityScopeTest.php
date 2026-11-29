@@ -123,12 +123,12 @@ class DwhTeacherStabilityScopeTest extends TestCase
 
     public function test_los_intentos_con_menos_de_treinta_respuestas_no_cuentan_para_el_semaforo(): void
     {
-        DB::table('dwh_fact_respuestas')
+        $ultimaRespuesta = DB::table('dwh_fact_respuestas')
             ->where('intento_id', 3)
-            ->where('id', '>', 0)
             ->orderByDesc('id')
-            ->limit(1)
-            ->delete();
+            ->value('id');
+
+        DB::table('dwh_fact_respuestas')->where('id', $ultimaRespuesta)->delete();
 
         $resultado = app(AnalyticsService::class)->estabilidad(101, 1);
 
