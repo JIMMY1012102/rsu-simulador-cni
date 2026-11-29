@@ -48,11 +48,13 @@ class DwhDashboardController extends Controller
 
         $temas = DB::table('dwh_fact_respuestas as r')
             ->join('dwh_dim_tema as t', 't.id', '=', 'r.tema_id')
+            ->whereIn('r.resultado', ['correcta', 'incorrecta'])
             ->when($user->rol === 'estudiante', fn ($q) => $q->where('r.alumno_id', $alumnoId ?? -1))
             ->when($user->rol === 'docente', fn ($q) => $q->where('r.seccion_id', $seccionId ?? -1))
             ->select('t.tema_nombre')->selectRaw('COUNT(*) respuestas')
             ->selectRaw("SUM(CASE WHEN r.resultado = 'incorrecta' THEN 1 ELSE 0 END) fallas")
-            ->groupBy('t.id', 't.tema_nombre')->orderByDesc('fallas')->limit(8)->get();
+            ->selectRaw("SUM(CASE WHEN r.resultado = 'incorrecta' AND r.puntaje_obtenido < 0 THEN ABS(r.puntaje_obtenido) ELSE 0 END) puntos_perdidos")
+            ->groupBy('t.id', 't.tema_nombre')->orderByDesc('puntos_perdidos')->orderByDesc('fallas')->limit(8)->get();
 
         $etl = $user->rol === 'admin'
             ? DB::table('dwh_etl_runs')->orderByDesc('id')->limit(5)->get()
