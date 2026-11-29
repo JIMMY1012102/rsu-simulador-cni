@@ -15,7 +15,7 @@
 
 ## ETL
 `php artisan dwh:etl` hace carga inicial/incremental idempotente, registra ejecución, duplicados, rechazos y errores. El Scheduler lo ejecuta cada hora. Se utiliza la misma base y no se alteran tablas operacionales.
-Las dimensiones de catálogo se sincronizan y los hechos se insertan una sola vez por id de origen. La carga actual registra la carrera conocida en el intento; la gestión completa de cambios SCD2 requiere capturar eventos de cambio de carrera en el sistema operacional.
+Las dimensiones de catálogo se sincronizan y los hechos se insertan una sola vez por id de origen. La carga conserva versiones SCD2 cuando detecta cambios en nombre o área de una carrera durante una nueva corrida; no reconstruye cambios históricos anteriores a la primera observación del DWH.
 
 ## OLAP de ejemplo
 - Slice: filtrar `dwh_dim_fecha.anio = 2026`.
@@ -41,7 +41,7 @@ GROUP BY c.carrera_nombre, s.seccion_nombre, t.tema_nombre;
 - Los identificadores visibles del alumno son seudónimos `Alumno 0001`, etc. No se copian nombres ni apellidos al DWH.
 - La auditoría de acceso al dashboard almacena usuario/rol/acción/recurso e IP con hash.
 - El ETL actual usa datos operacionales reales ya calificados; no es una fuente de puntajes de corte.
-- Pendiente de iteración: SCD2 completo mediante eventos, PSO, estabilidad, probabilidades calibradas, índice psicométrico de preguntas, calidad integral, benchmark, detección de patrones comunes y pruebas de integración específicas MariaDB.
+- Pendiente de validación/extensión: umbrales oficiales de ingreso y probabilidad calibrada, índice psicométrico de discriminación, comparación experimental controlada, linaje exhaustivo de cada columna, pruebas integrales contra MariaDB y revisión humana de alertas de similitud.
 
 
 ## Extensión por roles
