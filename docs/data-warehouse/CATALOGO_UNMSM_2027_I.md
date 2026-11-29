@@ -27,7 +27,7 @@ Los valores fueron transcritos de la tabla compartida por el usuario en la conve
 
 No ejecutar `migrate:fresh`, `db:wipe` ni reiniciar la base. En el entorno objetivo:
 
-1. Ejecutar la migración nueva: `php artisan migrate --path=database/migrations/dwh/2026_11_29_000005_add_min_max_admission_scores.php`.
+1. Ejecutar las migraciones DWH pendientes (incluye los campos de proceso y los dos puntajes): `php artisan migrate --path=database/migrations/dwh`.
 2. Cargar/actualizar el catálogo: `php artisan db:seed --class=CarreraSeeder`.
 3. Sincronizar dimensiones: `php artisan dwh:etl`.
 4. Cargar rangos 2027-I: `php artisan db:seed --class=DwhPuntajesAdmision2027ISeeder`.
