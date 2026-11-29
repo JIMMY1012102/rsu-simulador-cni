@@ -59,4 +59,16 @@ Comando de calidad:
 
 El plan PSO distribuye horas según tasa de fallas y volumen de respuestas. La mejora proyectada no se presenta como resultado garantizado; se medirá con intentos posteriores. La dificultad es la proporción de respuestas incorrectas. La discriminación psicométrica requiere una definición validada y queda sin calcular.
 
-Las tablas de linaje y resumen diario quedan creadas como infraestructura; el refresco integral de ambos procesos y la zona staging todavía requieren integración en una siguiente iteración. La dimensión carrera conserva versiones observadas en cargas posteriores; no reconstruye cambios históricos anteriores al DWH.
+La zona staging, el refresco de resúmenes diarios y el registro de linaje principal están integrados en el ETL. El linaje cubre los mapeos principales, no todas las columnas; consultar `DICCIONARIO_DATOS.md`. La dimensión carrera conserva versiones observadas en cargas posteriores; no reconstruye cambios históricos anteriores al DWH.
+
+
+## Configuración guiada del administrador
+La ruta `/analitica/admin` incluye un instalador rápido desplegable para configurar el mínimo de respuestas por pregunta, los umbrales del semáforo y el porcentaje de caída brusca. Los valores se guardan en `dwh_configuracion` y afectan los siguientes cálculos/ETL. Valores iniciales: 20 respuestas, 10% verde, 20% amarillo y 20% de caída.
+
+Instalación de configuración:
+`php artisan migrate --path=database/migrations/dwh/2026_11_29_000003_create_dwh_configuration.php`
+
+Diccionario de datos, grano, medidas, índices, linaje y límites:
+`docs/data-warehouse/DICCIONARIO_DATOS.md`
+
+No se habilitan probabilidades de ingreso sin puntajes institucionales verificables. No se calcula discriminación psicométrica sin método validado. La no volatilidad estricta y el linaje exhaustivo siguen siendo puntos de auditoría/documentación, no deben marcarse como completos.
