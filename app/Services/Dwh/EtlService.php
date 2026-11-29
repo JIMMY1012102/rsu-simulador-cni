@@ -1,9 +1,9 @@
 <?php
 
-namespace App\\Services\\Dwh;
+namespace App\Services\Dwh;
 
-use Carbon\\Carbon;
-use Illuminate\\Support\\Facades\\DB;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 class EtlService
