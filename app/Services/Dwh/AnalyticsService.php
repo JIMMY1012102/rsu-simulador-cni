@@ -69,7 +69,6 @@ class AnalyticsService
         $particles = [];
         $globalBest = array_fill(0, $n, $horas / $n);
         $globalScore = $fitness($globalBest);
-        $convergencia = [$globalScore];
         for ($p = 0; $p < 40; $p++) {
             $raw = [];
             for ($i = 0; $i < $n; $i++) {
@@ -80,6 +79,7 @@ class AnalyticsService
             $particles[$p] = ['x' => $position, 'v' => array_fill(0, $n, 0.0), 'best' => $position, 'score' => $score];
             if ($score > $globalScore) { $globalScore = $score; $globalBest = $position; }
         }
+        $convergencia = [$globalScore];
         for ($iteration = 0; $iteration < 60; $iteration++) {
             foreach ($particles as $p => &$particle) {
                 $next = [];
