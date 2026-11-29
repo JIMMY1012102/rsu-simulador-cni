@@ -49,6 +49,20 @@ class EtlService
                     ])
                 );
 
+                // Sincroniza el catálogo completo, aunque todavía no existan intentos asociados.
+                // La versión inicial queda vigente desde la fecha de sincronización; los hechos históricos
+                // pueden crear sus versiones anteriores mediante carrera().
+                DB::table('carreras as c')
+                    ->join('areas_postulacion as ap', 'ap.id', '=', 'c.area_postulacion_id')
+                    ->where('c.activo', true)
+                    ->select('c.id as carrera_id', 'c.nombre as carrera_nombre',
+                        'c.area_postulacion_id', 'ap.nombre as area_postulacion_nombre')
+                    ->orderBy('c.id')->get()
+                    ->each(function ($career) {
+                        $career->fecha_inicio = now()->toDateString();
+                        $this->carrera($career);
+                    });
+
                 $stats['duplicados'] = DB::table('intentos as i')
                     ->whereIn('i.estado',['finalizado','enviado_auto'])->whereNotNull('i.fecha_fin')
                     ->whereExists(fn ($q) => $q->selectRaw('1')->from('dwh_fact_intentos as f')->whereColumn('f.intento_origen_id','i.id'))
