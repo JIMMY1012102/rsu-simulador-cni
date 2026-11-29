@@ -1,11 +1,11 @@
 <?php
 
-namespace App\\Http\\Controllers;
+namespace App\Http\Controllers;
 
-use App\\Services\\Dwh\\AnalyticsService;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\Auth;
-use Illuminate\\Support\\Facades\\DB;
+use App\Services\Dwh\AnalyticsService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class DwhAnalyticsController extends Controller
 {
@@ -34,7 +34,7 @@ class DwhAnalyticsController extends Controller
         $data = $request->validate(['horas_disponibles' => ['required','integer','min:1','max:60']]);
         try {
             $id = $analytics->generarPlan((int) $user->id, (int) $data['horas_disponibles']);
-        } catch (\\InvalidArgumentException $e) {
+        } catch (\InvalidArgumentException $e) {
             return back()->withErrors(['plan' => $e->getMessage()]);
         }
         $this->auditar($user, '/analitica/alumno/plan');
