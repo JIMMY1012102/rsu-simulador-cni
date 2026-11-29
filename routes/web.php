@@ -153,7 +153,8 @@ Route::middleware(['auth:web', \App\Http\Middleware\EnsureActiveUser::class])->g
         ->middleware('throttle:10,1')->name('dwh.alumno.plan');
     Route::get('/analitica/docente', [\App\Http\Controllers\DwhAnalyticsController::class, 'docente'])
         ->name('dwh.docente');
-    Route::get('/analitica/admin', [\App\Http\Controllers\DwhAnalyticsController::class, 'administrador'])
+    Route::get('/analitica/admin/{seccion?}', [\App\Http\Controllers\DwhAnalyticsController::class, 'administrador'])
+        ->where('seccion', 'resumen|modelo|etl|calidad|estabilidad|auditoria|configuracion')
         ->name('dwh.admin');
     Route::post('/analitica/admin/configuracion', [\App\Http\Controllers\DwhAnalyticsController::class, 'guardarConfiguracion'])
         ->middleware('throttle:10,1')->name('dwh.admin.configuracion');
