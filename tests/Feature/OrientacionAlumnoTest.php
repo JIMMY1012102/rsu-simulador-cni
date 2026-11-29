@@ -48,7 +48,8 @@ class OrientacionAlumnoTest extends TestCase
             ->assertRedirect(route('alumno.elegir-area'));
         $this->get(route('alumno.elegir-area'))->assertOk()
             ->assertSee('Ingenierías')->assertSee('Ciencias Básicas')
-            ->assertSee('Humanidades y Ciencias Jurídicas y Sociales');
+            ->assertSee('Humanidades y Ciencias Jurídicas y Sociales')
+            ->assertSee('name="carrera_id"')->assertSee('Elige una carrera');
         $this->get(route('alumno.panel'))->assertRedirect(route('alumno.elegir-area'));
         $this->get('/panel')->assertRedirect(route('alumno.panel'));
     }
@@ -57,15 +58,18 @@ class OrientacionAlumnoTest extends TestCase
     {
         $alumno = $this->alumno('nuevo');
         $this->actingAs($alumno, 'web');
-        $this->post(route('alumno.area.guardar'), ['area_id' => $this->area('C')])
-            ->assertRedirect(route('alumno.panel'));
+        $this->post(route('alumno.area.guardar'), [
+            'area_id' => $this->area('C'),
+            'carrera_id' => $this->carrera('Ingeniería de Sistemas'),
+        ])->assertRedirect(route('alumno.panel'));
         $this->get(route('alumno.panel'))->assertOk()
             ->assertSee('Ingenierías')->assertSee('Ingeniería de Sistemas')
             ->assertDontSee('Medicina Humana');
-        $this->post(route('alumno.carrera.guardar'), ['carrera_id' => $this->carrera('Ingeniería de Sistemas')])
-            ->assertRedirect(route('alumno.panel'));
-        $this->assertDatabaseHas('usuarios', ['id' => $alumno->id,
-            'carrera_id' => $this->carrera('Ingeniería de Sistemas')]);
+        $this->assertDatabaseHas('usuarios', [
+            'id' => $alumno->id,
+            'area_postulacion_id' => $this->area('C'),
+            'carrera_id' => $this->carrera('Ingeniería de Sistemas'),
+        ]);
         $this->get(route('alumno.panel'))->assertOk()
             ->assertSee('Ingeniería de Sistemas');
         $this->get(route('alumno.elegir-area'))->assertRedirect(route('alumno.panel'));
@@ -74,10 +78,15 @@ class OrientacionAlumnoTest extends TestCase
     public function test_carrera_ajena_y_area_inactiva_son_rechazadas(): void
     {
         $this->actingAs($this->alumno('valida'), 'web');
-        $this->post(route('alumno.area.guardar'), ['area_id' => $this->area('E')]);
-        $this->post(route('alumno.carrera.guardar'), ['carrera_id' => $this->carrera('Ingeniería de Sistemas')])
-            ->assertSessionHasErrors('carrera_id');
-        $this->assertDatabaseHas('usuarios', ['usuario' => 'valida', 'carrera_id' => null]);
+        $this->post(route('alumno.area.guardar'), [
+            'area_id' => $this->area('E'),
+            'carrera_id' => $this->carrera('Ingeniería de Sistemas'),
+        ])->assertSessionHasErrors('carrera_id');
+        $this->assertDatabaseHas('usuarios', [
+            'usuario' => 'valida',
+            'area_postulacion_id' => null,
+            'carrera_id' => null,
+        ]);
 
         // Una segunda cuenta aún no ha elegido área; se validan entradas inválidas.
         $this->actingAs($this->alumno('sin_area_todavia'), 'web');
@@ -155,10 +164,14 @@ class OrientacionAlumnoTest extends TestCase
         $this->get(route('alumno.elegir-area'))->assertOk()
             ->assertSee('selector-page__grid')->assertSee('area-opcion');
 
-        $this->post(route('alumno.area.guardar'), ['area_id' => $this->area('C')])
-            ->assertRedirect(route('alumno.panel'));
+        $this->post(route('alumno.area.guardar'), [
+            'area_id' => $this->area('C'),
+            'carrera_id' => $this->carrera('Ingeniería de Sistemas'),
+        ])->assertRedirect(route('alumno.panel'));
         $this->assertDatabaseHas('usuarios', [
-            'id' => $estudiante->id, 'area_postulacion_id' => $this->area('C'), 'carrera_id' => null,
+            'id' => $estudiante->id,
+            'area_postulacion_id' => $this->area('C'),
+            'carrera_id' => $this->carrera('Ingeniería de Sistemas'),
         ]);
         $this->get(route('alumno.panel'))->assertOk()->assertSee('Ingenierías')
             ->assertSee('Dar examen simulador')->assertSee('Exámenes de tu área');
@@ -180,8 +193,10 @@ class OrientacionAlumnoTest extends TestCase
             'area_postulacion_id' => $this->area('C'), 'simulacro_id' => $simulacro,
             'created_at' => now(), 'updated_at' => now(),
         ]);
-        $this->actingAs($this->alumno('sistemas'), 'web');
-        $this->post(route('alumno.area.guardar'), ['area_id' => $this->area('C')]);
+        $alumnoSinCarrera = $this->alumno('sistemas');
+        DB::table('usuarios')->where('id', $alumnoSinCarrera->id)
+            ->update(['area_postulacion_id' => $this->area('C')]);
+        $this->actingAs($alumnoSinCarrera, 'web');
         $this->get(route('alumno.panel'))->assertOk()->assertSee(ExamenDemoSeeder::SIMULACRO)
             ->assertSee('Iniciar examen');
         $respuesta = $this->post(route('examen.iniciar', $simulacro));
@@ -192,8 +207,9 @@ class OrientacionAlumnoTest extends TestCase
         $this->get(route('examen', $intento->id))->assertOk()->assertSee('Simulador de examen');
 
         $otra = $this->alumno('humanidades');
+        DB::table('usuarios')->where('id', $otra->id)
+            ->update(['area_postulacion_id' => $this->area('E')]);
         $this->actingAs($otra, 'web');
-        $this->post(route('alumno.area.guardar'), ['area_id' => $this->area('E')]);
         $this->get(route('alumno.intentos'))->assertDontSee(ExamenDemoSeeder::SIMULACRO);
         $this->post(route('examen.iniciar', $simulacro))->assertSessionHasErrors('carrera_id');
     }
