@@ -7,7 +7,7 @@ use InvalidArgumentException;
 
 class AnalyticsService
 {
-    public function estabilidad(int $usuarioId): array
+    public function estabilidad(int $usuarioId, ?int $seccionId = null): array
     {
         $alumno = DB::table('dwh_dim_alumno')->where('usuario_origen_id', $usuarioId)->first();
         if (!$alumno) {
@@ -25,6 +25,7 @@ class AnalyticsService
             ->join('dwh_dim_simulacro as s', 's.id', '=', 'f.simulacro_id')
             ->where('f.alumno_id', $alumno->id)
             ->where('f.tipo', 'simulacro')
+            ->when($seccionId !== null, fn ($q) => $q->where('f.seccion_id', $seccionId))
             ->whereNotNull('f.puntaje')
             ->orderByDesc('f.fecha_fin')
             ->orderByDesc('f.id')
@@ -49,6 +50,7 @@ class AnalyticsService
             ->join('dwh_dim_simulacro as s', 's.id', '=', 'f.simulacro_id')
             ->where('f.alumno_id', $alumno->id)
             ->where('f.tipo', 'simulacro')
+            ->when($seccionId !== null, fn ($q) => $q->where('f.seccion_id', $seccionId))
             ->whereNotNull('f.puntaje')
             ->where('s.total_preguntas', $escala->total_preguntas)
             ->where('s.puntaje_correcta', $escala->puntaje_correcta)
