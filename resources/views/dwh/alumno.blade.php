@@ -46,12 +46,34 @@ $y = $maxPuntaje > $minPuntaje ? 110 - ((($valor - $minPuntaje) / ($maxPuntaje -
 @endforeach
 </svg><p><small>Los puntos rojos indican intentos con respuestas incorrectas; verdes, sin incorrectas registradas.</small></p>
 @endif
-<table><tr><th>Fecha</th><th>Puntaje</th><th>Incorrectas</th></tr>@foreach($evolucion as $e)<tr><td>{{ $e->fecha_fin }}</td><td>{{ $e->puntaje }}</td><td>{{ $e->incorrectas }}</td></tr>@endforeach</table></section><section class="card"><h2>Metas de carrera</h2>@forelse($meta as $m)<p><strong>{{ $m->carrera_nombre }}</strong> · Proceso {{ $m->proceso_admision ?: 'sin identificar' }} · Puntaje mínimo (último ingresante): {{ $m->puntaje_minimo ?? $m->puntaje_referencial }} · Puntaje máximo (primer ingresante): {{ $m->puntaje_maximo ?? 'No registrado' }} ({{ $m->es_simulado ? 'SIMULADO' : 'Fuente: '.$m->fuente }})</p>
-@if($m->brecha !== null)
-<p>Tu último puntaje: {{ number_format((float)$ultimoPuntaje,2) }} ·
-@if($m->brecha > 0)Brecha respecto a la meta: {{ number_format($m->brecha,2) }} puntos.
-@elseif($m->brecha < 0)Superas la meta referencial por {{ number_format(abs($m->brecha),2) }} puntos.
-@else Has alcanzado el puntaje referencial.
-@endif</p>
-@else<p>Aún no hay un puntaje de intento para comparar.</p>@endif
-@empty<p>No hay un puntaje referencial vigente y configurado para la carrera asociada a tus intentos. No se calcula probabilidad de ingreso.</p>@endforelse</section><a href="{{ route('panel') }}">Volver</a></main></body></html>
+<table><tr><th>Fecha</th><th>Puntaje</th><th>Incorrectas</th></tr>@foreach($evolucion as $e)<tr><td>{{ $e->fecha_fin }}</td><td>{{ $e->puntaje }}</td><td>{{ $e->incorrectas }}</td></tr>@endforeach</table></section><section class="card"><h2>Rango de puntajes de ingreso</h2>
+<p>El puntaje mínimo y el máximo forman un solo rango histórico de ingresantes para cada carrera y proceso de admisión. Tu resultado solo se compara cuando proviene de un simulacro con la misma escala: 100 preguntas, 20 puntos por correcta, -1.125 por incorrecta y 0 por respuesta en blanco.</p>
+@if($ultimoPuntaje !== null)
+<p><strong>Último puntaje comparable:</strong> {{ number_format((float) $ultimoPuntaje, 3) }} puntos · {{ $fechaPuntajeComparable }}</p>
+@elseif($hayIntentosCarrera)
+<p class="yellow">Tienes intentos registrados para esta carrera, pero no se encontró uno con la misma escala de puntuación. No se realiza una comparación para evitar resultados engañosos.</p>
+@else
+<p class="grey">Aún no tienes un simulacro finalizado y comparable asociado a esta carrera.</p>
+@endif
+@forelse($meta as $m)
+<div style="border-top:1px solid #e5eaf1;padding-top:14px;margin-top:14px">
+<p><strong>{{ $m->carrera_nombre }}</strong> · Proceso {{ $m->proceso_admision ?: 'sin identificar' }}</p>
+<p>Rango histórico: <strong>{{ number_format((float) ($m->puntaje_minimo ?? $m->puntaje_referencial), 3) }}</strong> (último ingresante) a <strong>{{ $m->puntaje_maximo !== null ? number_format((float) $m->puntaje_maximo, 3) : 'No registrado' }}</strong> (primer ingresante).</p>
+<p><small>{{ $m->es_simulado ? 'DATOS SIMULADOS' : 'Fuente: '.$m->fuente }}</small></p>
+@if($m->estado_comparacion === 'por_debajo')
+<p class="red"><strong>Por debajo del rango histórico.</strong> Te faltan {{ number_format((float) $m->brecha, 3) }} puntos para alcanzar el puntaje mínimo observado.</p>
+@elseif($m->estado_comparacion === 'dentro_rango')
+<p class="green"><strong>Dentro del rango histórico de ingresantes.</strong> Tu puntaje se encuentra entre el mínimo y el máximo registrados, incluidos ambos extremos.</p>
+@elseif($m->estado_comparacion === 'por_encima')
+<p class="green"><strong>Por encima del rango histórico.</strong> Superas el puntaje máximo observado por {{ number_format((float) $m->exceso, 3) }} puntos.</p>
+@elseif($m->estado_comparacion === 'rango_incompleto')
+<p class="yellow">No se puede clasificar: falta uno de los extremos del rango de referencia.</p>
+@else
+<p class="grey">No hay un puntaje de simulacro comparable para realizar la clasificación.</p>
+@endif
+</div>
+@empty
+<p>No hay un rango de puntajes vigente y configurado para la carrera asociada a tus intentos.</p>
+@endforelse
+<p><small>Esta comparación es referencial e histórica; estar dentro o por encima del rango no garantiza una vacante. La admisión depende también de las vacantes y de los resultados del proceso correspondiente.</small></p>
+</section><a href="{{ route('panel') }}">Volver</a></main></body></html>
