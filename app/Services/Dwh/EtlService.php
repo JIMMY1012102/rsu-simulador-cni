@@ -59,6 +59,17 @@ class EtlService
                         'c.area_postulacion_id', 'ap.nombre as area_postulacion_nombre')
                     ->orderBy('c.id')->get()
                     ->each(function ($career) {
+                        $current = DB::table('dwh_dim_carrera')
+                            ->where('carrera_origen_id', $career->carrera_id)
+                            ->where('es_actual', true)->first();
+
+                        if ($current
+                            && $current->carrera_nombre === $career->carrera_nombre
+                            && (int) $current->area_postulacion_origen_id === (int) $career->area_postulacion_id
+                            && $current->area_postulacion_nombre === $career->area_postulacion_nombre) {
+                            return;
+                        }
+
                         $career->fecha_inicio = now()->toDateString();
                         $this->carrera($career);
                     });
