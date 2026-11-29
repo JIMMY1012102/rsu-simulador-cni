@@ -36,10 +36,10 @@ class DwhAnalyticsController extends Controller
             ->where('f.alumno_id', $alumno->id)
             ->where('c.carrera_origen_id', $carreraOrigen)
             ->where('i.tipo', 'simulacro')
-            ->where('s.total_preguntas', \\App\\Services\\Dwh\\AdmissionScoreComparator::TOTAL_PREGUNTAS)
-            ->where('s.puntaje_correcta', \\App\\Services\\Dwh\\AdmissionScoreComparator::PUNTAJE_CORRECTA)
-            ->where('s.puntaje_incorrecta', \\App\\Services\\Dwh\\AdmissionScoreComparator::PUNTAJE_INCORRECTA)
-            ->where('s.puntaje_blanco', \\App\\Services\\Dwh\\AdmissionScoreComparator::PUNTAJE_BLANCO)
+            ->where('s.total_preguntas', \App\Services\Dwh\AdmissionScoreComparator::TOTAL_PREGUNTAS)
+            ->where('s.puntaje_correcta', \App\Services\Dwh\AdmissionScoreComparator::PUNTAJE_CORRECTA)
+            ->where('s.puntaje_incorrecta', \App\Services\Dwh\AdmissionScoreComparator::PUNTAJE_INCORRECTA)
+            ->where('s.puntaje_blanco', \App\Services\Dwh\AdmissionScoreComparator::PUNTAJE_BLANCO)
             ->whereNotNull('f.puntaje')->orderByDesc('f.fecha_fin')
             ->first(['f.puntaje', 'f.fecha_fin']) : null;
 
@@ -55,7 +55,7 @@ class DwhAnalyticsController extends Controller
             ->where(fn ($q) => $q->whereNull('vigente_hasta')->orWhereDate('vigente_hasta', '>=', today()))
             ->orderByDesc('proceso_admision')->get() : collect();
 
-        $comparador = app(\\App\\Services\\Dwh\\AdmissionScoreComparator::class);
+        $comparador = app(\App\Services\Dwh\AdmissionScoreComparator::class);
         $meta->each(function ($referencia) use ($ultimoPuntaje, $comparador) {
             $resultado = $comparador->comparar(
                 $ultimoPuntaje !== null ? (float) $ultimoPuntaje : null,
