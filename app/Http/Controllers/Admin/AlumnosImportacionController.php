@@ -8,12 +8,14 @@ use App\Models\Usuario;
 use App\Services\LectorAlumnosExcel;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Validation\Rule;
 use Throwable;
 
 class AlumnosImportacionController extends Controller
@@ -23,6 +25,37 @@ class AlumnosImportacionController extends Controller
         $secciones = Seccion::where('activo', true)->orderBy('grado')->orderBy('nombre')->get();
         $alumnos = Usuario::with('seccion')->where('rol', 'estudiante')->orderBy('apellidos')->orderBy('nombres')->paginate(30);
         return view('admin.alumnos', compact('secciones', 'alumnos'));
+    }
+
+    public function actualizarSeccion(Request $request, int $alumno): RedirectResponse
+    {
+        $datos = $request->validate([
+            'seccion_id' => [
+                'required',
+                'integer',
+                Rule::exists('secciones', 'id')->where(fn ($query) => $query->where('activo', true)),
+            ],
+        ]);
+
+        DB::transaction(function () use ($alumno, $datos) {
+            $seccion = Seccion::query()
+                ->whereKey((int) $datos['seccion_id'])
+                ->where('activo', true)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $estudiante = Usuario::query()
+                ->whereKey($alumno)
+                ->where('rol', 'estudiante')
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $estudiante->seccion_id = $seccion->id;
+            $estudiante->save();
+        });
+
+        return redirect()->route('admin.alumnos.index')
+            ->with('status', 'La sección del alumno se actualizó correctamente.');
     }
 
     public function plantilla(LectorAlumnosExcel $lector)

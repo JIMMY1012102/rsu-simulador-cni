@@ -15,6 +15,9 @@
     @if($errors->any())
         <div class="cni-import-message is-error" role="alert"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
     @endif
+    @if(session('status'))
+        <p class="cni-import-message" role="status">{{ session('status') }}</p>
+    @endif
     <form id="cni-import-form" method="POST" action="{{ route('admin.alumnos.cargar') }}" enctype="multipart/form-data" data-validar-url="{{ route('admin.alumnos.validar') }}">
         @csrf
         <input type="hidden" name="validacion" id="cni-import-token">
@@ -57,10 +60,29 @@
 <section class="cni-card cni-form-section" aria-labelledby="alumnos-titulo">
     <h2 id="alumnos-titulo">Alumnos registrados ({{ $alumnos->total() }})</h2>
     <div style="overflow-x:auto"><table class="cni-table">
-        <thead><tr><th>Usuario</th><th>Apellidos</th><th>Nombres</th><th>Grado</th><th>Sección</th><th>Estado</th></tr></thead>
+        <thead><tr><th>Usuario</th><th>Apellidos</th><th>Nombres</th><th>Sección asignada</th><th>Estado</th></tr></thead>
         <tbody>@forelse($alumnos as $alumno)
-            <tr><td>{{ $alumno->usuario }}</td><td>{{ $alumno->apellidos }}</td><td>{{ $alumno->nombres }}</td><td>{{ $alumno->seccion?->grado ?? '—' }}</td><td>{{ $alumno->seccion?->nombre ?? '—' }}</td><td>{{ $alumno->activo ? 'Activo' : 'Inactivo' }}</td></tr>
-        @empty<tr><td colspan="6">Todavía no hay alumnos registrados.</td></tr>@endforelse</tbody>
+            <tr>
+                <td>{{ $alumno->usuario }}</td>
+                <td>{{ $alumno->apellidos }}</td>
+                <td>{{ $alumno->nombres }}</td>
+                <td>
+                    <form method="POST" action="{{ route('admin.alumnos.seccion', $alumno) }}" onsubmit="return confirm('¿Confirmas el cambio de sección de este alumno?')">
+                        @csrf
+                        @method('PATCH')
+                        <label for="seccion-alumno-{{ $alumno->id }}" class="sr-only">Sección de {{ $alumno->usuario }}</label>
+                        <select id="seccion-alumno-{{ $alumno->id }}" name="seccion_id" required>
+                            <option value="">Seleccionar sección</option>
+                            @foreach($secciones as $seccion)
+                                <option value="{{ $seccion->id }}" @selected((int) $alumno->seccion_id === (int) $seccion->id)>{{ $seccion->grado }} {{ $seccion->nombre }}</option>
+                            @endforeach
+                        </select>
+                        <button type="submit" class="cni-import-action">Guardar</button>
+                    </form>
+                </td>
+                <td>{{ $alumno->activo ? 'Activo' : 'Inactivo' }}</td>
+            </tr>
+        @empty<tr><td colspan="5">Todavía no hay alumnos registrados.</td></tr>@endforelse</tbody>
     </table></div>
     {{ $alumnos->links() }}
 </section>

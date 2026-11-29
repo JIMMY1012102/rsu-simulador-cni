@@ -32,6 +32,27 @@ class EtlService
                 DB::table('secciones')->orderBy('id')->get()->each(fn ($s) => DB::table('dwh_dim_seccion')->updateOrInsert(
                     ['seccion_origen_id' => $s->id], ['seccion_nombre' => $s->nombre, 'grado' => $s->grado]
                 ));
+
+                // Reasigna los hechos ya cargados a la sección vigente del alumno.
+                // El ETL es idempotente: actualiza solo la dimensión de sección y no reinserta hechos.
+                DB::table('dwh_fact_intentos as f')
+                    ->join('dwh_dim_alumno as a', 'a.id', '=', 'f.alumno_id')
+                    ->join('usuarios as u', 'u.id', '=', 'a.usuario_origen_id')
+                    ->leftJoin('dwh_dim_seccion as s', 's.seccion_origen_id', '=', 'u.seccion_id')
+                    ->whereRaw('NOT (f.seccion_id <=> s.id)')
+                    ->update([
+                        'f.seccion_id' => DB::raw('s.id'),
+                        'f.updated_at' => now(),
+                    ]);
+
+                // Las respuestas heredan la sección del intento para mantener ambas tablas coherentes.
+                DB::table('dwh_fact_respuestas as r')
+                    ->join('dwh_fact_intentos as f', 'f.id', '=', 'r.intento_id')
+                    ->whereRaw('NOT (r.seccion_id <=> f.seccion_id)')
+                    ->update([
+                        'r.seccion_id' => DB::raw('f.seccion_id'),
+                        'r.updated_at' => now(),
+                    ]);
                 DB::table('temas as t')->leftJoin('areas as a', 'a.id', '=', 't.area_id')
                     ->select('t.id','t.nombre','t.area_id','a.nombre as area_nombre','a.bloque')->orderBy('t.id')->get()
                     ->each(fn ($t) => DB::table('dwh_dim_tema')->updateOrInsert(['tema_origen_id' => $t->id], [
@@ -167,18 +188,29 @@ class EtlService
                 ]);
             }
 
-            $summaries = DB::table('dwh_fact_respuestas as r')
-                ->join('dwh_dim_fecha as d', 'd.id', '=', 'r.fecha_id')
-                ->select('d.fecha', 'r.seccion_id', 'r.tema_id')
-                ->selectRaw('COUNT(*) as respuestas, SUM(r.resultado = "incorrecta") as fallas')
-                ->groupBy('d.fecha', 'r.seccion_id', 'r.tema_id')->get();
-            foreach ($summaries as $summary) {
-                DB::table('dwh_resumen_diario')->updateOrInsert(
-                    ['fecha' => $summary->fecha, 'seccion_id' => $summary->seccion_id, 'tema_id' => $summary->tema_id],
-                    ['respuestas' => $summary->respuestas, 'fallas' => $summary->fallas,
-                        'updated_at' => now(), 'created_at' => now()]
-                );
-            }
+            // El resumen es una tabla derivada: reconstruirlo evita conservar agregados
+            // antiguos en la sección NULL después de reasignar hechos históricos.
+            DB::transaction(function () {
+                DB::table('dwh_resumen_diario')->delete();
+
+                $summaries = DB::table('dwh_fact_respuestas as r')
+                    ->join('dwh_dim_fecha as d', 'd.id', '=', 'r.fecha_id')
+                    ->select('d.fecha', 'r.seccion_id', 'r.tema_id')
+                    ->selectRaw('COUNT(*) as respuestas, SUM(r.resultado = "incorrecta") as fallas')
+                    ->groupBy('d.fecha', 'r.seccion_id', 'r.tema_id')->get();
+
+                foreach ($summaries as $summary) {
+                    DB::table('dwh_resumen_diario')->insert([
+                        'fecha' => $summary->fecha,
+                        'seccion_id' => $summary->seccion_id,
+                        'tema_id' => $summary->tema_id,
+                        'respuestas' => $summary->respuestas,
+                        'fallas' => $summary->fallas,
+                        'updated_at' => now(),
+                        'created_at' => now(),
+                    ]);
+                }
+            });
 
             $lineage = [
                 ['dwh_fact_intentos','intento_origen_id','intentos','id','Identificador natural del intento'],

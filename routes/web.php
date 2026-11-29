@@ -59,6 +59,8 @@ Route::middleware(['auth:web', EnsureActiveUser::class, SoloAdministrador::class
     ->prefix('administracion')->name('admin.')->group(function () {
         Route::get('/', fn () => redirect()->route('admin.subtemas.index'))->name('inicio');
         Route::get('/alumnos', [\App\Http\Controllers\Admin\AlumnosImportacionController::class, 'index'])->name('alumnos.index');
+        Route::patch('/alumnos/{alumno}/seccion', [\App\Http\Controllers\Admin\AlumnosImportacionController::class, 'actualizarSeccion'])
+            ->whereNumber('alumno')->name('alumnos.seccion');
         Route::get('/alumnos/plantilla', [\App\Http\Controllers\Admin\AlumnosImportacionController::class, 'plantilla'])->name('alumnos.plantilla');
         Route::post('/alumnos/validar', [\App\Http\Controllers\Admin\AlumnosImportacionController::class, 'validar'])->middleware('throttle:6,1')->name('alumnos.validar');
         Route::post('/alumnos/importar', [\App\Http\Controllers\Admin\AlumnosImportacionController::class, 'cargar'])->middleware('throttle:6,1')->name('alumnos.cargar');
