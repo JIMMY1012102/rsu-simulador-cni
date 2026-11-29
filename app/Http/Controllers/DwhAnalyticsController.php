@@ -24,10 +24,10 @@ class DwhAnalyticsController extends Controller
             $plan->parametros_decodificados = json_decode($plan->parametros ?? '{}', true) ?: [];
             $plan->detalles = DB::table('dwh_plan_detalles as d')->join('dwh_dim_tema as t', 't.id', '=', 'd.tema_id')->where('d.plan_id', $plan->id)->get(['t.tema_nombre','d.horas_asignadas','d.tasa_falla_base']);
         });
-        $ultimoIntento = DB::table('dwh_fact_intentos')->where('alumno_id', $alumno->id)->orderByDesc('fecha_fin')->first(['puntaje']);
-        $ultimoPuntaje = $ultimoIntento?->puntaje;
         $carreraOrigen = DB::table('dwh_fact_intentos as f')->join('dwh_dim_carrera as c', 'c.id', '=', 'f.carrera_id')
             ->where('f.alumno_id', $alumno->id)->whereNotNull('f.carrera_id')->orderByDesc('f.fecha_fin')->value('c.carrera_origen_id');
+        $ultimoPuntaje = $carreraOrigen ? DB::table('dwh_fact_intentos as f')->join('dwh_dim_carrera as c', 'c.id', '=', 'f.carrera_id')
+            ->where('f.alumno_id', $alumno->id)->where('c.carrera_origen_id', $carreraOrigen)->orderByDesc('f.fecha_fin')->value('f.puntaje') : null;
         $meta = $carreraOrigen ? DB::table('dwh_config_puntajes_ingreso')->where('carrera_origen_id', $carreraOrigen)->where('activo', true)
             ->where(fn ($q) => $q->whereNull('vigente_desde')->orWhereDate('vigente_desde', '<=', today()))
             ->where(fn ($q) => $q->whereNull('vigente_hasta')->orWhereDate('vigente_hasta', '>=', today()))->get() : collect();
