@@ -1,8 +1,11 @@
 # Extensión analítica DWH CNI
 
 ## Instalación
-Aplicar exclusivamente la migración nueva:
+Aplicar las migraciones DWH pendientes de forma explícita y en orden:
 `php artisan migrate --path=database/migrations/dwh/2026_11_29_000002_create_dwh_analytics_layer.php`
+`php artisan migrate --path=database/migrations/dwh/2026_11_29_000003_create_dwh_configuration.php`
+
+La tercera migración crea `dwh_configuracion` con valores predeterminados compatibles con el comportamiento actual. No ejecutar `migrate:fresh` ni borrar tablas.
 
 Comandos:
 - `php artisan dwh:etl`: carga incremental, staging, detección de caída brusca, linaje y refresco de resúmenes diarios.
@@ -14,7 +17,8 @@ Comandos:
 - `/analitica/alumno`: solo estudiante autenticado; su propio rendimiento.
 - `/analitica/alumno/plan`: POST, genera plan PSO con horas disponibles (1–60).
 - `/analitica/docente`: solo docente; sección asignada y códigos seudonimizados.
-- `/analitica/admin`: solo admin; ETL, calidad, auditoría y métricas.
+- `/analitica/admin`: solo admin; ETL, calidad, auditoría, métricas e instalador de configuración desplegable.
+- `POST /analitica/admin/configuracion`: solo admin; guarda umbrales validados y limitados a opciones predefinidas.
 - `/analitica/olap/{operacion}`: solo admin; drill-down, roll-up, slice, dice y pivot.
 
 ## Criterios y límites
@@ -39,3 +43,10 @@ Comandos:
 `php artisan dwh:benchmark`
 
 Revisar siempre el resultado de las alertas de similitud como una señal para revisión manual, no como prueba de conducta indebida.
+
+
+## Configuración rápida
+Desde `/analitica/admin`, el administrador puede elegir mediante desplegables: mínimo de respuestas para dificultad descriptiva (10, 20, 30 o 50), umbral verde (5, 10 o 15%), umbral amarillo (15, 20, 25 o 30%) y caída brusca (10, 15, 20, 25 o 30%). Los valores iniciales son 20, 10%, 20% y 20%. Los umbrales de semáforo se usan también para el indicador de riesgo docente; el porcentaje de caída se usa en el siguiente ETL. El comando `dwh:calidad` usa la configuración guardada si no se especifica `--min-respuestas`.
+
+## Diccionario y auditoría
+Consultar `DICCIONARIO_DATOS.md` para grano, medidas, mapeos, índices y límites. El linaje principal y los resúmenes se actualizan durante ETL. La no volatilidad estricta, el linaje exhaustivo y las correcciones versionadas de hechos requieren una política formal adicional.
