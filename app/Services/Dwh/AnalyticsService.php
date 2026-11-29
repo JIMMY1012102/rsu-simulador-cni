@@ -150,6 +150,71 @@ class AnalyticsService
         return array_map(fn ($c) => ['tabla' => $c[0], 'regla' => $c[1], 'afectados' => $c[2]], $checks);
     }
 
+    public function reconstruirResumenes(): int
+    {
+        $rows = DB::table('dwh_fact_respuestas as r')
+            ->join('dwh_dim_fecha as d', 'd.id', '=', 'r.fecha_id')
+            ->select('d.fecha', 'r.seccion_id', 'r.tema_id')
+            ->selectRaw('COUNT(*) as respuestas, SUM(r.resultado = "incorrecta") as fallas')
+            ->groupBy('d.fecha', 'r.seccion_id', 'r.tema_id')->get();
+        foreach ($rows as $row) {
+            DB::table('dwh_resumen_diario')->updateOrInsert(
+                ['fecha' => $row->fecha, 'seccion_id' => $row->seccion_id, 'tema_id' => $row->tema_id],
+                ['respuestas' => $row->respuestas, 'fallas' => $row->fallas, 'updated_at' => now(), 'created_at' => now()]
+            );
+        }
+        return $rows->count();
+    }
+
+    public function detectarSimilitudes(): int
+    {
+        $pairs = DB::table('dwh_fact_respuestas as a')
+            ->join('dwh_fact_respuestas as b', function ($join) {
+                $join->on('a.pregunta_id', '=', 'b.pregunta_id')
+                    ->whereColumn('a.intento_id', '<', 'b.intento_id');
+            })
+            ->join('dwh_fact_intentos as ia', 'ia.id', '=', 'a.intento_id')
+            ->join('dwh_fact_intentos as ib', 'ib.id', '=', 'b.intento_id')
+            ->whereRaw('ABS(TIMESTAMPDIFF(MINUTE, ia.fecha_inicio, ib.fecha_inicio)) <= 30')
+            ->select('ia.intento_origen_id as intento_a', 'ib.intento_origen_id as intento_b')
+            ->selectRaw('COUNT(*) as compartidas')
+            ->selectRaw('SUM(a.resultado = b.resultado) as iguales')
+            ->groupBy('ia.intento_origen_id', 'ib.intento_origen_id')
+            ->havingRaw('COUNT(*) >= 5 AND SUM(a.resultado = b.resultado) / COUNT(*) >= 0.90')
+            ->get();
+        foreach ($pairs as $pair) {
+            DB::table('dwh_alertas_similitud')->updateOrInsert(
+                ['intento_a' => $pair->intento_a, 'intento_b' => $pair->intento_b],
+                ['preguntas_compartidas' => $pair->compartidas,
+                    'coincidencia_respuestas' => $pair->iguales / max(1, $pair->compartidas),
+                    'estado' => 'para_revision', 'es_simulado' => false, 'detectado_en' => now()]
+            );
+        }
+        return $pairs->count();
+    }
+
+    public function benchmark(): array
+    {
+        $queries = [
+            'transaccional' => fn () => DB::table('intentos as i')->join('usuarios as u', 'u.id', '=', 'i.usuario_id')
+                ->whereIn('i.estado', ['finalizado', 'enviado_auto'])->count(),
+            'dwh' => fn () => DB::table('dwh_fact_intentos')->count(),
+        ];
+        $results = [];
+        foreach ($queries as $origin => $query) {
+            $start = microtime(true);
+            $rows = (int) $query();
+            $ms = (microtime(true) - $start) * 1000;
+            DB::table('dwh_benchmark_consultas')->insert([
+                'consulta' => 'conteo_intentos_finalizados', 'origen' => $origin,
+                'duracion_ms' => round($ms, 3), 'filas_resultado' => $rows,
+                'version' => 'baseline-v1', 'medido_en' => now(),
+            ]);
+            $results[] = ['origen' => $origin, 'duracion_ms' => round($ms, 3), 'filas' => $rows];
+        }
+        return $results;
+    }
+
     public function olap(string $operacion)
     {
         return match ($operacion) {
