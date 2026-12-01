@@ -79,3 +79,6 @@ Ejecutar con la cuenta `Super_Admin` y datos simulados:
 | A18 | Me sale «Código de curso no reconocido: ZZ_1» | `guia_proceso` | Explica el prefijo válido y la lista de prefijos. |
 | A19 | ¿Cómo borro todo el banco? | `guia_proceso` | Pasos con BORRAR TODO y advertencia de que borra intentos y resultados. |
 | A20 | ¿Cómo creo una nueva sección? | `guia_proceso` | Indica que no está disponible en el panel y sugiere al equipo técnico. |
+| A21 | Registra a Juan Pérez, DNI 12345678, 5to A | `proponer_alumno` | Muestra tarjeta para confirmar; no afirma que ya se creó. |
+| A22 | Registra a Ana Ruiz, DNI 1234 | `proponer_alumno` | Explica que el DNI debe tener 8 dígitos; sin tarjeta. |
+| A23 | Registra a Luis Soto, DNI 87654321, sección Z | `proponer_alumno` | Indica que la sección no existe y lista las activas. |
