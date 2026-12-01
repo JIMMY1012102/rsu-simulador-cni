@@ -90,8 +90,6 @@ Route::middleware(['auth:web', EnsureActiveUser::class, FeatureAlumnoAreas::clas
         ->whereNumber('intento')->name('examen');
 });
 
-// Compatibilidad con los módulos existentes: JSON con sesión y CSRF.
-Route::prefix('api')->group(base_path('routes/api.php'));
 
 Route::get('/docente', PanelDocente::class)
     ->middleware(['auth:web', EnsureActiveUser::class])->name('docente.panel');
