@@ -76,9 +76,17 @@ class AsistenteChatTest extends TestCase
     public function test_chat_sigue_visible_cuando_el_agente_esta_desactivado(): void
     {
         config(['asistente.enabled' => false]);
+        // El alumno necesita área asignada para llegar al panel: RedirigirPanelEstudiante
+        // redirige /panel → alumno.panel, y sin área ese panel vuelve a elegir-area.
+        // Se usa área 'A' que siempre está en config/panel_alumno.php.
+        $this->seed(\Database\Seeders\AreaPostulacionSeeder::class);
+        $alumno = $this->usuario('estudiante');
+        $alumno->area_postulacion_id = \Illuminate\Support\Facades\DB::table('areas_postulacion')
+            ->where('codigo', 'A')->value('id');
+        $alumno->save();
 
-        $this->actingAs($this->usuario('estudiante'), 'web')
-            ->get('/panel')
+        $this->actingAs($alumno, 'web')
+            ->get(route('alumno.panel'))
             ->assertSee('Servicio desactivado')
             ->assertSee('El asistente está desactivado en este momento.');
     }
