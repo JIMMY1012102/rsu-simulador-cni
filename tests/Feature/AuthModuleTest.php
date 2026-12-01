@@ -139,7 +139,10 @@ class AuthModuleTest extends TestCase
         }
         $this->getJson('/api/intentos/'.$intento)->assertNotFound();
         $this->getJson('/api/resultados/'.$intento)->assertForbidden();
-        $this->postJson('/api/preguntas', [])->assertForbidden();
+        // POST /api/preguntas fue eliminado (c498761). Verificamos que el estudiante
+        // sigue sin poder escribir en el módulo usando DELETE — ruta que sí existe y
+        // que el controlador protege con 403 para el rol 'estudiante'.
+        $this->deleteJson('/api/preguntas/999999')->assertForbidden();
         $this->postJson('/api/simulacros', [])->assertForbidden();
         $this->assertAuthenticatedAs($usuario, 'web');
     }
@@ -151,8 +154,11 @@ class AuthModuleTest extends TestCase
 
     public function test_endpoints_de_modulos_conservan_web_csrf_y_guard_unico(): void
     {
-        foreach (['/api/preguntas', '/api/simulacros', '/api/intentos', '/api/resultados/calificar'] as $uri) {
-            $ruta = Route::getRoutes()->match(Request::create($uri, 'POST'));
+        // POST /api/preguntas fue eliminado (c498761 — Excel es el único método de carga).
+        // Se usa DELETE /api/preguntas/{id} que sí existe y está bajo el mismo grupo de middlewares.
+        foreach (['/api/preguntas/1', '/api/simulacros', '/api/intentos', '/api/resultados/calificar'] as $uri) {
+            $metodo = $uri === '/api/preguntas/1' ? 'DELETE' : 'POST';
+            $ruta = Route::getRoutes()->match(Request::create($uri, $metodo));
             $middleware = $ruta->gatherMiddleware();
             $this->assertContains('web', $middleware);
             $this->assertContains('auth:web', $middleware);

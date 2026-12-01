@@ -46,16 +46,12 @@ class RecorridoSimulacroTest extends TestCase
         $this->tema = DB::table('temas')->insertGetId([
             'area_id' => $this->area, 'nombre' => 'Ecuaciones', 'activo' => true,
         ]);
-        $this->ingresar('docente');
+        // POST /api/preguntas fue eliminado (c498761); las preguntas se cargan por Excel.
+        // Creamos las preguntas directamente en la base de datos.
         for ($i = 1; $i <= 3; $i++) {
-            $this->preguntas[] = $this->postJson('/api/preguntas', [
-                'tema_id' => $this->tema, 'enunciado' => "Pregunta de integración {$i}",
-                'nivel' => 'basico', 'solucion' => 'Explicación reservada para después del examen.',
-                'alternativas' => array_map(fn ($letra) => [
-                    'letra' => $letra, 'texto' => "Opción {$letra}", 'es_correcta' => $letra === 'A',
-                ], ['A', 'B', 'C', 'D']),
-            ])->assertCreated()->json('data.id');
+            $this->preguntas[] = $this->crearPregunta($this->tema, "Pregunta de integración {$i}");
         }
+        $this->ingresar('docente');
         $this->simulacro = $this->postJson('/api/simulacros', [
             'nombre' => 'Simulacro de integración', 'tiempo_limite' => 30, 'total_preguntas' => 3,
             'fecha_inicio' => now()->subHour()->format('Y-m-d H:i:s'),
@@ -64,6 +60,34 @@ class RecorridoSimulacroTest extends TestCase
         ])->assertCreated()->json('data.id');
         $this->post('/logout')->assertRedirect('/login');
         $this->ingresar('estudiante');
+    }
+
+    /**
+     * POST /api/preguntas fue eliminado (commit c498761 — Excel es el único método de carga).
+     * Crea una pregunta con 4 alternativas directamente en la base de datos de prueba.
+     */
+    private function crearPregunta(int $temaId, string $enunciado, string $nivel = 'basico'): int
+    {
+        $preguntaId = DB::table('preguntas')->insertGetId([
+            'tema_id'    => $temaId,
+            'enunciado'  => $enunciado,
+            'nivel'      => $nivel,
+            'solucion'   => 'Explicación reservada para después del examen.',
+            'activo'     => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        foreach (['A', 'B', 'C', 'D'] as $letra) {
+            DB::table('alternativas')->insert([
+                'pregunta_id' => $preguntaId,
+                'letra'       => $letra,
+                'texto'       => "Opción {$letra}",
+                'es_correcta' => $letra === 'A',
+                'created_at'  => now(),
+                'updated_at'  => now(),
+            ]);
+        }
+        return $preguntaId;
     }
 
     private function ingresar(string $usuario): void
@@ -247,7 +271,9 @@ class RecorridoSimulacroTest extends TestCase
         $this->ingresar('docente');
         $pregunta = $this->getJson('/api/preguntas/'.$this->preguntas[0])->assertOk()->json('data');
         $pregunta['enunciado'] = 'Intento de cambiar una pregunta usada';
-        $this->putJson('/api/preguntas/'.$this->preguntas[0], $pregunta)->assertUnprocessable();
+        // PUT /api/preguntas/{id} fue eliminado (commit c498761 — Excel es el único método).
+        // La ruta no existe: 405 confirma que la escritura está bloqueada para todos los roles.
+        $this->putJson('/api/preguntas/'.$this->preguntas[0], $pregunta)->assertStatus(405);
         $this->putJson('/api/simulacros/'.$this->simulacro, [
             'nombre' => 'Configuración cambiada', 'tiempo_limite' => 5, 'total_preguntas' => 3,
             'fecha_inicio' => now()->subHour()->format('Y-m-d H:i:s'),
