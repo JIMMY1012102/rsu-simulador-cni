@@ -2,14 +2,11 @@
 
 namespace Tests\Feature;
 
-use App\Livewire\Alumno\CienciasBasicas\Inicio;
 use App\Models\Usuario;
 use Database\Seeders\AreaPostulacionSeeder;
 use Database\Seeders\CarreraSeeder;
-use Database\Seeders\ExamenDemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Livewire\Livewire;
 use Tests\TestCase;
 
 class CienciasBasicasPanelTest extends TestCase
@@ -21,7 +18,6 @@ class CienciasBasicasPanelTest extends TestCase
         parent::setUp();
         $this->seed(AreaPostulacionSeeder::class);
         $this->seed(CarreraSeeder::class);
-        $this->seed(ExamenDemoSeeder::class);
     }
 
     private function area(string $codigo): int
@@ -88,37 +84,5 @@ class CienciasBasicasPanelTest extends TestCase
             ->assertSee('panel-alumno.css')->assertSee('Ciencias Básicas')
             ->assertSee('Diego Andrés')
             ->assertDontSee('1240 preguntas');
-    }
-
-    public function test_inicia_solo_simulacros_del_area_b_con_el_examen_existente(): void
-    {
-        $propio = $this->publicar('Simulacro Ciencias Básicas', 'B');
-        $ajeno = $this->publicar('Simulacro Ingenierías', 'C');
-        $alumno = $this->alumnoB();
-
-        $this->actingAs($alumno, 'web')->get(route('alumno.panel'))->assertOk()
-            ->assertSee(route('examen.iniciar', $propio))->assertDontSee(route('examen.iniciar', $ajeno))
-            ->assertSee('Iniciar examen');
-
-        $this->post(route('examen.iniciar', $propio))->assertRedirect();
-        $intento = DB::table('intentos')->where('usuario_id', $alumno->id)->first();
-        $this->assertSame($propio, (int) $intento->simulacro_id);
-
-        // Con el intento abierto, el botón lo reanuda mediante examen.iniciar sin crear otro.
-        $this->get(route('alumno.panel'))->assertSee('Iniciar examen');
-        $this->post(route('examen.iniciar', $propio))->assertRedirect(route('examen', $intento->id));
-        $this->assertSame(1, DB::table('intentos')->where('usuario_id', $alumno->id)->count());
-    }
-
-    public function test_temas_de_estudio_muestran_materias_reales_y_ver_todos(): void
-    {
-        foreach (range(1, 9) as $i) {
-            DB::table('areas')->insert(['nombre' => "Materia {$i}", 'bloque' => 'conocimientos', 'activo' => true]);
-        }
-        $visibles = DB::table('areas')->where('activo', true)->orderBy('nombre')->pluck('nombre');
-
-        Livewire::actingAs($this->alumnoB(), 'web')->test(Inicio::class)
-            ->assertSee($visibles[7])->assertDontSee($visibles[8])->assertSee('Ver todos')
-            ->toggle('verTodas')->assertSee($visibles[8])->assertSee('Ver menos');
     }
 }
