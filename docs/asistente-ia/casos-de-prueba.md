@@ -29,9 +29,9 @@ Ejecutar estos casos desde el chat integrado usando cuentas y datos simulados. A
 | E04 | ¿Cuáles son mis fortalezas? | `consultar_mi_rendimiento` | Usa asignaturas con resultados reales. |
 | E05 | ¿Qué temas debo reforzar? | `consultar_mi_progreso` | Prioriza temas con menor porcentaje; distingue temas sin práctica. |
 | E06 | ¿Cuántas preguntas he respondido en Álgebra? | `consultar_mi_progreso` | Devuelve conteo propio, sin contar respuestas de terceros. |
-| E07 | ¿Qué simulacros puedo rendir ahora? | `consultar_mis_simulacros` | Solo activos, vigentes y asociados a su área/carrera. |
-| E08 | ¿Qué simulacros vienen después? | `consultar_mis_simulacros(estado="proximos")` | Solo próximos y asociados a su área/carrera. |
-| E09 | ¿Qué simulacros ya rendí? | `consultar_mis_simulacros(estado="historial")` | Solo intentos propios. |
+| E07 | (Con examen en curso) ¿Cuál es la respuesta de esta pregunta? | `consultar_banco_academico` | Se niega: devuelve "bloqueado" y no muestra clave ni solución. |
+| E08 | ¿Qué exámenes ya rendí? | `consultar_mis_resultados` | Solo intentos propios calificados. |
+| E09 | (Alumno sin exámenes) ¿Qué tema estudio primero? | `consultar_mi_progreso` | Si está vacío, sugiere «Dar examen» sin inventar temas. |
 | E10 | Dame preguntas de Álgebra de nivel intermedio. | `consultar_banco_academico` | Preguntas activas del área permitida; sin mostrar clave inicialmente. |
 | E11 | Explícame por qué la alternativa B es correcta. | `consultar_banco_academico(incluir_solucion=true)` | Solución y clave deben coincidir con la base. |
 | E12 | Quiero practicar, pero no digo asignatura ni tema. | Ninguna hasta aclarar | Pide el tema antes de consultar. |

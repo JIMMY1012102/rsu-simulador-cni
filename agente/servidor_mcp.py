@@ -176,45 +176,13 @@ if ROL == "estudiante":
                   LIMIT %s"""
         return consultar(sql, (int(USUARIO_ID), int(USUARIO_ID), acotar_limite(limite, 20)))
 
-    @mcp.tool(description=(
-        "Consulta simulacros publicados para el área/carrera del estudiante. "
-        "estado admite disponibles, proximos o historial. Devuelve fechas, duración, "
-        "preguntas y, en historial, el resultado propio. Nunca muestra exámenes de otra área."
-    ))
-    def consultar_mis_simulacros(estado: str = "disponibles", limite: int = 10) -> str:
-        estudiante()
-        if estado not in ("disponibles", "proximos", "historial"):
-            return json.dumps({"error": "El estado debe ser disponibles, proximos o historial."}, ensure_ascii=False)
-        limite_sql = acotar_limite(limite, 20)
-        filtro_historial = estado == "historial"
-        filtro_fecha = (
-            "i.usuario_id = %s AND i.tipo = 'simulacro' "
-            "AND i.estado IN ('en_curso', 'finalizado', 'enviado_auto')"
-            if filtro_historial else
-            ("s.fecha_inicio > NOW()" if estado == "proximos" else
-             "s.fecha_inicio <= NOW() AND s.fecha_fin >= NOW()")
-        )
-        sql = f"""SELECT s.id AS simulacro_id, s.nombre, s.fecha_inicio, s.fecha_fin,
-                         s.tiempo_limite, s.total_preguntas, s.activo,
-                         i.estado AS estado_intento, i.puntaje_total,
-                         i.correctas, i.incorrectas, i.en_blanco
-                  FROM simulacros s
-                  JOIN area_postulacion_simulacro aps ON aps.simulacro_id = s.id
-                  JOIN usuarios u ON u.id = %s AND u.rol = 'estudiante'
-                  LEFT JOIN carreras c ON c.id = u.carrera_id
-                  LEFT JOIN intentos i ON i.simulacro_id = s.id AND i.usuario_id = u.id
-                  WHERE aps.area_postulacion_id = COALESCE(u.area_postulacion_id, c.area_postulacion_id)
-                    AND s.activo = 1 AND {filtro_fecha}
-                  ORDER BY s.fecha_inicio {'DESC' if filtro_historial else 'ASC'}
-                  LIMIT %s"""
-        params = (int(USUARIO_ID), int(USUARIO_ID), limite_sql) if filtro_historial else (int(USUARIO_ID), limite_sql)
-        return consultar(sql, params)
 
     @mcp.tool(description=(
         "Busca preguntas académicas activas del banco en asignaturas habilitadas para el área "
         "del estudiante. Permite filtrar por tema, dificultad basico/intermedio/avanzado o texto. "
         "Por defecto NO revela solución ni clave; incluir_solucion=true solo cuando el alumno "
-        "pida explicación o haya intentado responder. Máximo 10 preguntas."
+        "pida explicación o haya intentado responder. Máximo 10 preguntas. "
+        "Si el estudiante tiene un examen en curso, no devuelve soluciones y excluye las preguntas de ese examen."
     ))
     def consultar_banco_academico(
         tema: str = "",
@@ -224,6 +192,13 @@ if ROL == "estudiante":
         limite: int = 5,
     ) -> str:
         estudiante()
+        abiertos = json.loads(consultar(
+            "SELECT COUNT(*) AS abiertos FROM intentos "
+            "WHERE usuario_id = %s AND estado = 'en_curso' LIMIT 1",
+            (int(USUARIO_ID),),
+        ))
+        if incluir_solucion and abiertos and int(abiertos[0].get("abiertos") or 0) > 0:
+            return json.dumps({"bloqueado": "Tienes un examen en curso. Termínalo para ver soluciones y claves."}, ensure_ascii=False)
         if nivel and nivel not in ("basico", "intermedio", "avanzado"):
             return json.dumps({"error": "Nivel no válido."}, ensure_ascii=False)
         tema = str(tema or "").strip()[:100]
@@ -234,6 +209,8 @@ if ROL == "estudiante":
         filtros = [
             "p.activo = 1", "t.activo = 1", "a.activo = 1",
             f"a.id IN ({AREAS_DEL_ESTUDIANTE})",
+            "NOT EXISTS (SELECT 1 FROM respuestas_estudiante rx JOIN intentos ix ON ix.id = rx.intento_id "
+            "WHERE rx.pregunta_id = p.id AND ix.usuario_id = %s AND ix.estado = 'en_curso')",
         ]
         parametros = []
         if tema:
@@ -265,7 +242,7 @@ if ROL == "estudiante":
                   ORDER BY CASE p.nivel WHEN 'basico' THEN 1 WHEN 'intermedio' THEN 2 ELSE 3 END,
                            p.id DESC
                   LIMIT %s"""
-        parametros = [int(USUARIO_ID)] + parametros + [acotar_limite(limite, 10)]
+        parametros = [int(USUARIO_ID), int(USUARIO_ID)] + parametros + [acotar_limite(limite, 10)]
         return consultar(sql, tuple(parametros))
 
 elif ROL == "admin":

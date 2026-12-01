@@ -1,5 +1,5 @@
 """Puente FastAPI para Gemini y las herramientas MCP."""
-import asyncio, os, sys, traceback
+import asyncio, hmac, os, sys, traceback
 from contextlib import AsyncExitStack
 from pathlib import Path
 from dotenv import load_dotenv
@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 load_dotenv(Path(__file__).with_name(".env"))
 app=FastAPI(title="Agente IA CNI")
 historiales={}
+MAX_SESIONES=500
 MODELO=os.getenv("MODELO") or "gemini-3.5-flash-lite"
 MODELO_FALLBACK=os.getenv("MODELO_FALLBACK")
 MODELOS_RESPALDO=os.getenv("MODELOS_RESPALDO")
@@ -67,12 +68,10 @@ def generar_con_respaldo(cliente, contenido, configuracion):
 @app.post("/chat")
 async def chat(datos: Solicitud, x_agente_token: str|None=Header(default=None)):
     token=os.getenv("AGENTE_TOKEN","")
-    if not token or x_agente_token!=token: raise HTTPException(status_code=401,detail="No autorizado")
+    if not token or not hmac.compare_digest(x_agente_token or "", token): raise HTTPException(status_code=401,detail="No autorizado")
     if datos.rol not in ("estudiante","admin") or datos.usuario_id<1: raise HTTPException(status_code=403,detail="Rol no autorizado")
     clave=f"{datos.rol}:{datos.usuario_id}:{datos.sesion}"
-    historial=historiales.setdefault(clave,[])
-    historial.append({"role":"user","parts":[{"text":datos.mensaje}]})
-    historial=recortar(historial)
+    historial=recortar(historiales.get(clave,[])+[{"role":"user","parts":[{"text":datos.mensaje}]}])
     try:
         archivo="instrucciones_estudiante.txt" if datos.rol=="estudiante" else "instrucciones_admin.txt"
         instrucciones=Path(__file__).with_name(archivo).read_text(encoding="utf-8")
@@ -102,7 +101,9 @@ async def chat(datos: Solicitud, x_agente_token: str|None=Header(default=None)):
                 respuesta=await asyncio.to_thread(generar_con_respaldo,cliente,contenido,configuracion)
             texto=respuesta.text or "No pude completar la consulta. Inténtalo nuevamente."
         historial.append({"role":"model","parts":[{"text":texto}]})
+        historiales.pop(clave,None)
         historiales[clave]=recortar(historial)
+        while len(historiales)>MAX_SESIONES: historiales.pop(next(iter(historiales)))
         return {"respuesta":texto}
     except Exception:
         print("Error del agente; traceback completo:", flush=True)
