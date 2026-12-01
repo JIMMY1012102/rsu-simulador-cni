@@ -216,14 +216,12 @@ class SeccionesDocenteTest extends TestCase
         RateLimiter::clear('asistente-docente:'.$this->docentes['A']->id);
 
         // El error solo se renderiza cuando el drawer está abierto (commit c7779ca).
-        // AsistenteDocenteService envuelve ConnectionException en RuntimeException,
-        // por lo que PanelDocente usa el mensaje del bloque default del match.
         Livewire::actingAs($this->docentes['A'], 'web')
             ->test(PanelDocente::class)
             ->call('abrirAsistente')
             ->set('pregunta', 'Dame una estrategia de aprendizaje.')
             ->call('enviarPregunta')
-            ->assertSee('Gemini no pudo responder en este momento.')
+            ->assertSee('No se pudo conectar con Gemini.')
             ->call('nuevaConversacion')
             ->assertSet('mensajes', [])
             ->assertHasNoErrors();
