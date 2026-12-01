@@ -93,6 +93,16 @@
 @media(max-width:480px){.cni-asistente{right:13px;bottom:13px}.cni-asistente__ventana{right:-3px;bottom:66px;width:min(420px,calc(100vw - 20px));height:min(680px,calc(100dvh - 92px));min-height:360px}.cni-asistente__abrir{padding-right:14px}.cni-asistente__bienvenida{min-height:100%;padding:14px 12px 16px;gap:9px}.cni-asistente__bienvenida-avatar{width:76px;height:76px;padding:5px;margin-bottom:2px;border-radius:25px}.cni-asistente__bienvenida-avatar:after{border-radius:20px}.cni-asistente__bienvenida-avatar img{border-radius:19px}.cni-asistente__bienvenida h3{font-size:clamp(21px,6vw,25px)}.cni-asistente__bienvenida p{font-size:12px;line-height:1.55}}
 @media(max-height:620px){.cni-asistente__bienvenida{min-height:auto;padding:12px 10px;gap:8px}.cni-asistente__bienvenida-avatar{width:68px;height:68px;padding:4px;margin-bottom:0;border-radius:22px}.cni-asistente__bienvenida-avatar:after{border-radius:18px}.cni-asistente__bienvenida-avatar img{border-radius:17px}.cni-asistente__bienvenida h3{font-size:22px}.cni-asistente__bienvenida p{font-size:12px;line-height:1.45}}
 @media(prefers-reduced-motion:reduce){.cni-asistente *{animation:none!important;transition:none!important}}
+/* Voz: dictado (micrófono) y lectura en voz alta. */
+.cni-asistente__microfono{width:43px;height:43px;flex:none;display:grid;place-items:center;border:1px solid #dce5f2;border-radius:14px;background:#fff;color:#1d4ed8;cursor:pointer;font-size:18px;transition:background .2s,border-color .2s}
+.cni-asistente__microfono:hover{background:#eef4ff}
+.cni-asistente__microfono[hidden]{display:none}
+.cni-asistente__microfono:disabled{opacity:.55;cursor:wait}
+.cni-asistente__microfono.is-escuchando{background:#fee2e2;border-color:#f87171;color:#b91c1c;animation:cni-mic-pulso 1.2s ease-in-out infinite}
+@keyframes cni-mic-pulso{0%,100%{box-shadow:0 0 0 0 #f8717155}50%{box-shadow:0 0 0 6px #f8717100}}
+.cni-asistente__leer{flex:none;align-self:flex-end;width:28px;height:28px;display:grid;place-items:center;border:1px solid #e5eaf3;border-radius:50%;background:#fff;cursor:pointer;font-size:13px;line-height:1}
+.cni-asistente__leer:hover,.cni-asistente__leer.is-leyendo{background:#e8f1ff;border-color:#cfe0ff}
+@media (prefers-reduced-motion:reduce){.cni-asistente__microfono.is-escuchando{animation:none}}
 </style>
 <section class="cni-asistente__ventana" role="dialog" aria-label="Asistente de inteligencia artificial" aria-modal="false">
     <header class="cni-asistente__cabecera">
@@ -115,6 +125,7 @@
     <div class="cni-asistente__pie">
         <form class="cni-asistente__form" data-form>
             <input class="cni-asistente__entrada" name="mensaje" maxlength="500" required placeholder="Escribe tu pregunta…" autocomplete="off" aria-label="Escribe tu pregunta" @disabled(!config('asistente.enabled'))>
+            <button class="cni-asistente__microfono" type="button" data-microfono hidden aria-pressed="false" aria-label="Dictar por voz" title="Dictar por voz" @disabled(!config('asistente.enabled'))>🎤</button>
             <button class="cni-asistente__enviar" type="submit" aria-label="Enviar mensaje" @disabled(!config('asistente.enabled'))>↑</button>
         </form>
         <p class="cni-asistente__nota">Asistente inteligente · Simulador CNI</p>
@@ -135,7 +146,32 @@
     const welcome = root.querySelector('[data-bienvenida]');
     const form = root.querySelector('[data-form]');
     const input = form.querySelector('input');
-    const send = form.querySelector('button');
+    const send = form.querySelector('.cni-asistente__enviar');
+    const mic = form.querySelector('[data-microfono]');
+    // APIs de voz del navegador; si no existen, los botones no se muestran.
+    const Reconocimiento = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+    const sintesis = 'speechSynthesis' in window ? window.speechSynthesis : null;
+    let lecturaActual = null;
+    const detenerLectura = () => {
+        sintesis?.cancel();
+        lecturaActual?.classList.remove('is-leyendo');
+        lecturaActual?.setAttribute('aria-pressed', 'false');
+        lecturaActual = null;
+    };
+    const leer = (boton, texto) => {
+        // Un segundo clic sobre la misma respuesta detiene la lectura.
+        if (lecturaActual === boton) { detenerLectura(); return; }
+        detenerLectura();
+        const voz = new SpeechSynthesisUtterance(texto);
+        voz.lang = 'es-PE';
+        const vozEspanol = sintesis.getVoices().find(v => (v.lang || '').toLowerCase().startsWith('es'));
+        if (vozEspanol) voz.voice = vozEspanol;
+        voz.onend = voz.onerror = () => { if (lecturaActual === boton) detenerLectura(); };
+        lecturaActual = boton;
+        boton.classList.add('is-leyendo');
+        boton.setAttribute('aria-pressed', 'true');
+        sintesis.speak(voz);
+    };
     const mascotUrl = @json($mascotaAsistenteUrl);
     const accionesUrl = @json($accionesUrl);
     const session = window.crypto?.randomUUID ? crypto.randomUUID() : String(Date.now());
@@ -157,10 +193,58 @@
         bubble.className = 'cni-asistente__mensaje' + (kind === 'error' ? ' cni-asistente__mensaje--error' : '');
         bubble.textContent = value;
         row.appendChild(bubble);
+        // Solo las respuestas del asistente se pueden escuchar.
+        if (kind === 'bot' && sintesis) {
+            const escuchar = document.createElement('button');
+            escuchar.type = 'button';
+            escuchar.className = 'cni-asistente__leer';
+            escuchar.textContent = '🔊';
+            escuchar.setAttribute('aria-label', 'Escuchar respuesta');
+            escuchar.setAttribute('aria-pressed', 'false');
+            escuchar.title = 'Escuchar respuesta';
+            escuchar.addEventListener('click', () => leer(escuchar, value));
+            row.appendChild(escuchar);
+        }
         messages.appendChild(row);
         scrollBottom();
         return row;
     };
+    // Dictado: rellena el campo para que el usuario revise antes de enviar.
+    let dictado = null;
+    const marcarDictado = activo => {
+        mic.classList.toggle('is-escuchando', activo);
+        mic.setAttribute('aria-pressed', activo ? 'true' : 'false');
+        mic.setAttribute('aria-label', activo ? 'Detener dictado' : 'Dictar por voz');
+        mic.title = activo ? 'Detener dictado' : 'Dictar por voz';
+    };
+    const detenerDictado = () => dictado?.stop();
+    if (Reconocimiento && mic) {
+        mic.hidden = false;
+        mic.addEventListener('click', () => {
+            if (dictado) { detenerDictado(); return; }
+            detenerLectura();
+            const base = input.value.trim() ? input.value.trimEnd() + ' ' : '';
+            dictado = new Reconocimiento();
+            dictado.lang = 'es-PE';
+            dictado.interimResults = true;
+            dictado.continuous = false;
+            dictado.maxAlternatives = 1;
+            dictado.onstart = () => marcarDictado(true);
+            dictado.onresult = event => {
+                const texto = Array.from(event.results).map(r => r[0].transcript).join('');
+                input.value = (base + texto).slice(0, 500);
+            };
+            dictado.onerror = event => {
+                if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+                    add('Permite el uso del micrófono en tu navegador para dictar tu pregunta.', 'error');
+                } else if (event.error === 'no-speech') {
+                    add('No escuché nada. Pulsa el micrófono e inténtalo de nuevo.', 'error');
+                }
+            };
+            dictado.onend = () => { dictado = null; marcarDictado(false); input.focus(); };
+            try { dictado.start(); } catch (_) { dictado = null; marcarDictado(false); }
+        });
+    }
     const addAccion = accion => {
         if (!accionesUrl || accion?.tipo !== 'crear_alumno') return;
         const card = document.createElement('div');
@@ -211,6 +295,7 @@
         scrollBottom();
     };
     const toggle = visible => {
+        if (!visible) { detenerDictado(); detenerLectura(); }
         root.classList.toggle('is-abierto', visible);
         open.setAttribute('aria-expanded', String(visible));
         if (visible) input.focus();
@@ -222,7 +307,7 @@
         welcome?.remove();
         add(mensaje, 'usuario');
         input.value = '';
-        input.disabled = send.disabled = true;
+        detenerDictado(); input.disabled = send.disabled = true; if (mic) mic.disabled = true;
         const waiting = document.createElement('div');
         waiting.className = 'cni-asistente__consultando';
         const avatar = document.createElement('span');
@@ -252,7 +337,7 @@
             waiting.remove();
             add('No pude conectarme en este momento. Inténtalo nuevamente en un minuto.', 'error');
         } finally {
-            input.disabled = send.disabled = false;
+            input.disabled = send.disabled = false; if (mic) mic.disabled = false;
             input.focus();
         }
     };

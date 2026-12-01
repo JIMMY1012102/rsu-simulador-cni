@@ -73,6 +73,25 @@ class AsistenteChatTest extends TestCase
             ->assertJson(['respuesta' => 'El asistente está desactivado en este momento. Inténtelo nuevamente más tarde.']);
     }
 
+    public function test_chat_incluye_botones_de_voz_y_el_microfono_respeta_el_estado_del_asistente(): void
+    {
+        $this->seed(\Database\Seeders\AreaPostulacionSeeder::class);
+        $alumno = $this->usuario('estudiante');
+        $alumno->area_postulacion_id = \Illuminate\Support\Facades\DB::table('areas_postulacion')
+            ->where('codigo', 'A')->value('id');
+        $alumno->save();
+
+        config(['asistente.enabled' => true]);
+        $this->actingAs($alumno, 'web')->get(route('alumno.panel'))
+            ->assertSee('data-microfono', false)
+            ->assertSee('Dictar por voz')
+            ->assertSee('cni-asistente__enviar', false);
+
+        config(['asistente.enabled' => false]);
+        $this->actingAs($alumno, 'web')->get(route('alumno.panel'))
+            ->assertSee('data-microfono hidden aria-pressed="false" aria-label="Dictar por voz" title="Dictar por voz" disabled', false);
+    }
+
     public function test_chat_sigue_visible_cuando_el_agente_esta_desactivado(): void
     {
         config(['asistente.enabled' => false]);
