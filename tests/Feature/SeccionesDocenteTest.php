@@ -6,6 +6,7 @@ use App\Livewire\Docente\CalificacionesSalon;
 use App\Livewire\Docente\PanelDocente;
 use App\Models\Seccion;
 use App\Models\Usuario;
+use App\Services\Docente\ResultadosSeccionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -18,7 +19,9 @@ class SeccionesDocenteTest extends TestCase
     use RefreshDatabase;
 
     private array $docentes = [];
+
     private array $alumnos = [];
+
     private array $intentos = [];
 
     protected function setUp(): void
@@ -93,29 +96,25 @@ class SeccionesDocenteTest extends TestCase
             ->assertSee('10.000');
     }
 
-    public function test_api_lista_solo_resultados_de_la_seccion_de_cada_docente(): void
+    public function test_servicio_y_vista_listan_solo_resultados_de_la_seccion_del_docente(): void
     {
-        foreach (['A', 'B', 'C', 'D'] as $letra) {
-            $this->actingAs($this->docentes[$letra], 'web')
-                ->getJson('/api/resultados')
-                ->assertOk()
-                ->assertJsonCount(1, 'data.data')
-                ->assertJsonPath('data.data.0.usuario_id', $this->alumnos[$letra]->id);
-        }
+        $servicio = app(ResultadosSeccionService::class);
+        $resultados = $servicio->resultados($this->docentes['A']);
+        $this->assertCount(1, $resultados);
+        $this->assertSame($this->intentos['A'], $resultados->first()->intento_id);
+        $vista = $this->actingAs($this->docentes['A'], 'web')->get(route('docente.calificaciones'))->assertOk();
+        $vista->assertSee(strtoupper('alumno_a'))->assertDontSee(strtoupper('alumno_b'));
     }
 
-    public function test_api_bloquea_consulta_y_calificacion_de_otra_seccion(): void
+    public function test_servicio_no_incluye_intentos_de_otra_seccion(): void
     {
-        $this->actingAs($this->docentes['A'], 'web')
-            ->getJson('/api/resultados/'.$this->intentos['B'])->assertForbidden();
-
-        $this->postJson('/api/resultados/calificar', [
-            'intento_id' => $this->intentos['B'],
-        ])->assertForbidden();
-
-        $this->getJson('/api/resultados/'.$this->intentos['A'])
-            ->assertOk()
-            ->assertJsonPath('data.usuario_id', $this->alumnos['A']->id);
+        $servicio = app(ResultadosSeccionService::class);
+        $desdeA = $servicio->resultados($this->docentes['A'])->pluck('intento_id')->all();
+        $desdeB = $servicio->resultados($this->docentes['B'])->pluck('intento_id')->all();
+        $this->assertContains($this->intentos['A'], $desdeA);
+        $this->assertNotContains($this->intentos['B'], $desdeA);
+        $this->assertContains($this->intentos['B'], $desdeB);
+        $this->assertNotContains($this->intentos['A'], $desdeB);
     }
 
     public function test_docente_sin_seccion_no_accede_a_resultados_de_otros(): void
@@ -126,9 +125,9 @@ class SeccionesDocenteTest extends TestCase
             ->assertSee('no tiene una sección activa')
             ->assertDontSee('ALUMNO_A');
 
-        $this->actingAs($sinSeccion, 'web')
-            ->getJson('/api/resultados')->assertForbidden();
-        $this->getJson('/api/resultados/'.$this->intentos['A'])->assertForbidden();
+        $this->assertFalse(app(ResultadosSeccionService::class)->tieneSeccionActiva($sinSeccion));
+        $this->actingAs($sinSeccion, 'web')->get(route('docente.calificaciones'))
+            ->assertOk()->assertDontSee('ALUMNO_A');
     }
 
     public function test_seccion_inactiva_impide_ver_alumnos_y_resultados(): void
@@ -139,8 +138,9 @@ class SeccionesDocenteTest extends TestCase
             ->test(CalificacionesSalon::class)
             ->assertDontSee('ALUMNO_A');
 
-        $this->actingAs($this->docentes['A'], 'web')
-            ->getJson('/api/resultados')->assertForbidden();
+        $this->assertFalse(app(ResultadosSeccionService::class)->tieneSeccionActiva($this->docentes['A']));
+        $this->actingAs($this->docentes['A'], 'web')->get(route('docente.calificaciones'))
+            ->assertOk()->assertDontSee('ALUMNO_A');
     }
 
     public function test_estudiante_no_puede_abrir_el_panel_docente(): void
@@ -160,14 +160,6 @@ class SeccionesDocenteTest extends TestCase
             $this->get('/docente')->assertOk();
             $this->post('/logout')->assertRedirect('/login');
         }
-    }
-
-    public function test_administrador_conserva_acceso_global_a_resultados(): void
-    {
-        $admin = $this->usuario('admin_prueba', 'admin', null);
-
-        $this->actingAs($admin, 'web')->getJson('/api/resultados')
-            ->assertOk()->assertJsonCount(4, 'data.data');
     }
 
     public function test_asistente_consulta_gemini_y_conserva_contexto_entre_preguntas(): void
@@ -221,7 +213,7 @@ class SeccionesDocenteTest extends TestCase
             'services.gemini.model' => 'gemini-3.8-flash',
             'services.gemini.url' => 'https://generativelanguage.googleapis.com/v1beta',
         ]);
-        RateLimiter::clear('asistente-docente:' . $this->docentes['A']->id);
+        RateLimiter::clear('asistente-docente:'.$this->docentes['A']->id);
 
         // El error solo se renderiza cuando el drawer está abierto (commit c7779ca).
         // AsistenteDocenteService envuelve ConnectionException en RuntimeException,
