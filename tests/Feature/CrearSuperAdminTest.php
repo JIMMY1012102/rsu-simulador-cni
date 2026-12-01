@@ -26,10 +26,16 @@ class CrearSuperAdminTest extends TestCase
         $this->assertTrue(Hash::check('ContraseñaUnicaDePrueba!2026', $usuario->password));
         $this->assertNotSame('ContraseñaUnicaDePrueba!2026', $usuario->password);
 
+        // admin.inicio redirige intencionalmente a admin.subtemas.index (commit c498761).
+        // Seguimos la redirección y verificamos que el panel administrativo es accesible.
         $this->actingAs($usuario, 'web')
             ->get(route('admin.inicio'))
+            ->assertRedirect(route('admin.subtemas.index'));
+
+        $this->followingRedirects()
+            ->get(route('admin.inicio'))
             ->assertOk()
-            ->assertSee('Superadministrador');
+            ->assertSee('Banco de preguntas');
     }
 
     public function test_segunda_ejecucion_no_duplica_ni_cambia_credenciales(): void

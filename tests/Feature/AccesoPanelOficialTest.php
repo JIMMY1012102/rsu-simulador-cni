@@ -104,9 +104,14 @@ class AccesoPanelOficialTest extends TestCase
     public function test_panel_superadmin_esta_disponible_solo_para_rol_admin(): void
     {
         $admin = $this->usuario('admin');
+        // admin.inicio redirige intencionalmente a admin.subtemas.index (commit c498761).
         $this->actingAs($admin, 'web')
             ->get(route('admin.inicio'))
-            ->assertOk()->assertSee('Panel del administrador')
+            ->assertRedirect(route('admin.subtemas.index'));
+
+        $this->followingRedirects()
+            ->get(route('admin.inicio'))
+            ->assertOk()
             ->assertSee('Banco de preguntas');
 
         $estudiante = $this->usuario('estudiante');
