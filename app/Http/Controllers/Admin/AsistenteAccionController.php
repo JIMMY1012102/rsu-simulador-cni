@@ -10,7 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 
-/** Consume una propuesta de sesión una sola vez y vuelve a validar todos los datos antes de crear al alumno. */
+/** Consume una propuesta de sesión una sola vez y vuelve a validar todos los datos antes de crear a los alumnos (todos o ninguno). */
 class AsistenteAccionController extends Controller
 {
     public function confirmar(Request $request, string $accion, RegistroAlumnosService $registro): JsonResponse
@@ -21,11 +21,16 @@ class AsistenteAccionController extends Controller
         }
 
         try {
-            $filas = $registro->preparar([['fila' => 1] + $pendiente['datos']]);
+            // Cada alumno conserva su número para que el error diga a cuál corresponde.
+            $filas = $registro->preparar(array_map(
+                fn (array $alumno, int $indice) => ['fila' => $indice + 1] + $alumno,
+                $pendiente['datos'],
+                array_keys($pendiente['datos']),
+            ));
             $registro->registrar($filas);
         } catch (ValidationException $e) {
             $mensajes = array_map(
-                fn (string $mensaje) => preg_replace('/^Fila 1: /', '', $mensaje),
+                fn (string $mensaje) => preg_replace('/^Fila (\d+): /', 'Alumno $1: ', $mensaje),
                 Arr::flatten($e->errors()),
             );
 
@@ -33,15 +38,15 @@ class AsistenteAccionController extends Controller
         } catch (QueryException $e) {
             report($e);
 
-            return response()->json(['mensaje' => 'No se registró al alumno. Inténtalo de nuevo.'], 422);
+            return response()->json(['mensaje' => 'No se registró ningún alumno. Inténtalo de nuevo.'], 422);
         }
 
-        $alumno = $filas[0];
+        $usuarios = array_column($filas, 'usuario');
+        $mensaje = count($filas) === 1
+            ? "Alumno registrado: {$filas[0]['nombres']} {$filas[0]['apellidos']}. Usuario: {$usuarios[0]}. Contraseña inicial: su DNI."
+            : 'Se registraron '.count($filas).' alumnos. Usuarios: '.implode(', ', $usuarios).'. Contraseña inicial de cada uno: su DNI.';
 
-        return response()->json([
-            'mensaje' => "Alumno registrado: {$alumno['nombres']} {$alumno['apellidos']}. Usuario: {$alumno['usuario']}. Contraseña inicial: su DNI.",
-            'usuario' => $alumno['usuario'],
-        ]);
+        return response()->json(['mensaje' => $mensaje, 'usuarios' => $usuarios]);
     }
 
     public function cancelar(Request $request, string $accion): JsonResponse
