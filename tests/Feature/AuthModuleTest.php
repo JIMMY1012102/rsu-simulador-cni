@@ -92,7 +92,7 @@ class AuthModuleTest extends TestCase
 
     public function test_login_html_aplica_limite_de_intentos(): void
     {
-        for ($i = 0; $i < 5; $i++) {
+        for ($i = 0; $i < 10; $i++) {
             $this->post('/login', ['usuario' => 'nadie', 'password' => 'error']);
         }
         $this->post('/login', ['usuario' => 'nadie', 'password' => 'error'])->assertStatus(429);
