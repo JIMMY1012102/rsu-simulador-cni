@@ -26,9 +26,17 @@ El agente recibe la identidad desde la sesión Laravel. El servidor MCP verifica
 - `preguntas_mas_falladas(limite)`: preguntas con menor porcentaje de acierto, con al menos cinco respuestas calificadas.
 - `resumen_por_area_postulacion`: estudiantes, carreras y simulacros asociados a cada área A–E.
 
+### Guía de procesos del panel
+- `guia_proceso(proceso)`: pasos, requisitos, advertencias y solución de errores de los procesos de /administracion. El contenido se edita en `agente/guias_admin.json`.
+
+Ejemplos de pregunta:
+- «¿Cómo agrego alumnos?»
+- «Me sale "Código de curso no reconocido: ZZ_1"»
+- «¿Cómo vacío el banco?»
+
 ### Banco y catálogo
 - `cobertura_catalogo_academico`: temas y preguntas activas y preguntas estructuralmente válidas por asignatura.
-- `auditar_banco_preguntas(limite)`: detecta preguntas que no tienen exactamente cuatro alternativas y una correcta.
+- `auditar_banco_preguntas(limite)`: detecta preguntas que no tienen exactamente cinco alternativas y una correcta.
 
 ### Simulacros
 - `simulacros_operativos(limite)`: vigencia, áreas asociadas, cuotas, intentos y promedio.
@@ -49,7 +57,7 @@ El agente recibe la identidad desde la sesión Laravel. El servidor MCP verifica
 - «¿Qué estudiantes activos llevan 14 días sin rendir?».
 - «Identifica estudiantes cuyo último simulacro esté por debajo de 50 puntos».
 - «¿Qué asignaturas tienen menos preguntas válidas para publicar simulacros?».
-- «Audita el banco y dime qué preguntas no tienen cuatro alternativas y una correcta».
+- «Audita el banco y dime qué preguntas no tienen cinco alternativas y una correcta».
 - «¿Qué simulacros están vigentes o próximos y cuántos intentos tienen?».
 - «Revisa si hay intentos que llevan más de tres horas en curso».
 - «Busca al estudiante por su usuario exacto y resume sus últimos resultados».
