@@ -59,3 +59,9 @@ El dataset `DEMO FICTICIO - Muestra de resultados docentes` se carga explícitam
 - El usuario SQL de agente debe permanecer de solo lectura en MariaDB.
 - El modelo no recibe contraseña, remember token ni datos de autenticación.
 - Las herramientas limitan resultados y parametrizan los valores recibidos.
+
+
+## Voz (dictado y lectura)
+- 🎤 **Dictar:** convierte la voz en texto dentro del campo; no envía solo, el usuario revisa y pulsa Enviar. Usa la API de reconocimiento del navegador (Chrome y Edge; en Firefox el botón no aparece). Requiere HTTPS y permiso de micrófono. En Chrome el audio se procesa en servidores de Google.
+- 🔊 **Escuchar:** lee en voz alta cada respuesta del asistente con la síntesis de voz del navegador; un segundo clic la detiene.
+- Sin costo ni cuota de Gemini: no hay procesamiento de audio en el servidor.
