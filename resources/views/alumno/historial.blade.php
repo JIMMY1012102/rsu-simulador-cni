@@ -13,7 +13,7 @@
 
     @if ($intentos->isEmpty())
         <p class="inicio-tarjeta pagina-vacio">
-            Todavía no terminaste ningún examen. Empieza uno en <a href="{{ route('alumno.intentos') }}">Mis intentos</a>.
+            Todavía no terminaste ningún examen. Ve a tu <a href="{{ route('alumno.panel') }}">panel</a> y pulsa Dar examen.
         </p>
     @else
         <div class="inicio-tarjeta tabla-contenedor">
