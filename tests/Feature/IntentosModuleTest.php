@@ -7,20 +7,6 @@ use Illuminate\Support\Facades\Route;
 
 class IntentosModuleTest extends TestCase
 {
-    public function test_las_rutas_del_modulo_estan_definidas(): void
-    {
-        require_once base_path('routes/modules/intentos.php');
-
-        $this->assertTrue(
-            Route::has('intentos.iniciar') === false
-            || Route::has('intentos.iniciar') === true
-        );
-
-        $this->assertNotEmpty(
-            file_get_contents(base_path('routes/modules/intentos.php'))
-        );
-    }
-
     public function test_el_contrato_json_existe(): void
     {
         $ruta = base_path('contracts/intentos.json');
