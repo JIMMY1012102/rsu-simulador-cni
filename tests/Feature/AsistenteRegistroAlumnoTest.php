@@ -34,8 +34,8 @@ class AsistenteRegistroAlumnoTest extends TestCase
     private function propuesta(array $cambios = []): array
     {
         return array_replace_recursive([
-            'tipo' => 'crear_alumno',
-            'datos' => ['dni' => '12345678', 'apellidos' => 'Pérez', 'nombres' => 'Juan', 'grado' => '5to', 'seccion' => 'A'],
+            'tipo' => 'crear_alumnos',
+            'datos' => [['dni' => '12345678', 'apellidos' => 'Pérez', 'nombres' => 'Juan', 'grado' => '5to', 'seccion' => 'A']],
         ], $cambios);
     }
 
@@ -53,8 +53,8 @@ class AsistenteRegistroAlumnoTest extends TestCase
         $id = $this->obtenerPropuesta($admin);
 
         $this->assertMatchesRegularExpression('/^[0-9a-f-]{36}$/', $id);
-        $this->assertSame('crear_alumno', session("asistente.acciones.$id.tipo"));
-        $this->assertSame('12345678', session("asistente.acciones.$id.datos.dni"));
+        $this->assertSame('crear_alumnos', session("asistente.acciones.$id.tipo"));
+        $this->assertSame('12345678', session("asistente.acciones.$id.datos.0.dni"));
     }
 
     public function test_estudiante_no_recibe_ni_guarda_la_propuesta(): void
@@ -69,7 +69,7 @@ class AsistenteRegistroAlumnoTest extends TestCase
     {
         $admin = $this->usuario('admin');
         foreach ([
-            $this->propuesta(['datos' => ['dni' => '1234567']]),
+            $this->propuesta(['datos' => [0 => ['dni' => '1234567']]]),
             $this->propuesta(['tipo' => 'otra_accion']),
         ] as $accion) {
             Http::fake(['agente.test/*' => Http::response(['respuesta' => 'Respuesta.', 'accion' => $accion], 200)]);
@@ -83,7 +83,7 @@ class AsistenteRegistroAlumnoTest extends TestCase
     {
         $id = $this->obtenerPropuesta($this->usuario('admin'));
         $respuesta = $this->postJson(route('admin.asistente.accion.confirmar', $id))->assertOk();
-        $respuesta->assertJsonPath('usuario', 'Juan_Perez')->assertJsonMissing(['12345678']);
+        $respuesta->assertJsonPath('usuarios.0', 'Juan_Perez')->assertJsonMissing(['12345678']);
         $this->assertStringNotContainsString('12345678', $respuesta->getContent());
         $alumno = Usuario::where('usuario', 'Juan_Perez')->firstOrFail();
         $this->assertSame('estudiante', $alumno->rol);
@@ -150,5 +150,68 @@ class AsistenteRegistroAlumnoTest extends TestCase
         $this->assertNotSame($anterior, $nueva);
         $this->postJson(route('admin.asistente.accion.confirmar', $anterior))->assertUnprocessable();
         $this->postJson(route('admin.asistente.accion.confirmar', $nueva))->assertOk();
+    }
+
+    public function test_admin_confirma_tres_alumnos_en_un_lote_y_no_expone_dnis(): void
+    {
+        $seccionB = Seccion::create(['nombre' => 'B', 'grado' => '5to', 'activo' => true]);
+        $accion = $this->propuesta(['datos' => [
+            ['dni' => '12345678', 'apellidos' => 'Pérez', 'nombres' => 'Juan', 'grado' => '5to', 'seccion' => 'A'],
+            ['dni' => '12345679', 'apellidos' => 'Ruiz', 'nombres' => 'Ana', 'grado' => '5to', 'seccion' => 'B'],
+            ['dni' => '12345680', 'apellidos' => 'Soto', 'nombres' => 'Luis', 'grado' => '5to', 'seccion' => 'A'],
+        ]]);
+        $id = $this->obtenerPropuesta($this->usuario('admin'), $accion);
+
+        $respuesta = $this->postJson(route('admin.asistente.accion.confirmar', $id))->assertOk();
+        $respuesta->assertJsonCount(3, 'usuarios')->assertJsonMissing(['12345678', '12345679', '12345680']);
+        foreach (['Juan_Perez', 'Ana_Ruiz', 'Luis_Soto'] as $usuario) {
+            $this->assertDatabaseHas('usuarios', ['usuario' => $usuario, 'rol' => 'estudiante']);
+        }
+        $this->assertSame($seccionB->id, Usuario::where('usuario', 'Ana_Ruiz')->value('seccion_id'));
+    }
+
+    public function test_propuesta_con_ocho_alumnos_no_se_guarda(): void
+    {
+        $datos = array_fill(0, 8, ['dni' => '12345678', 'apellidos' => 'Pérez', 'nombres' => 'Juan', 'grado' => '5to', 'seccion' => 'A']);
+        $accion = $this->propuesta(['datos' => $datos]);
+        Http::fake(['agente.test/*' => Http::response(['respuesta' => 'Máximo 7.', 'accion' => $accion], 200)]);
+
+        $this->actingAs($this->usuario('admin'), 'web')->postJson('/asistente/chat', ['mensaje' => 'Registra alumnos'])
+            ->assertOk()->assertJsonMissingPath('accion');
+        $this->assertFalse(session()->has('asistente.acciones'));
+    }
+
+    public function test_lote_con_nombres_repetidos_falla_sin_crear_usuarios(): void
+    {
+        $accion = $this->propuesta(['datos' => [
+            ['dni' => '12345678', 'apellidos' => 'Pérez', 'nombres' => 'Juan', 'grado' => '5to', 'seccion' => 'A'],
+            ['dni' => '12345679', 'apellidos' => 'Pérez', 'nombres' => 'Juan', 'grado' => '5to', 'seccion' => 'A'],
+        ]]);
+        $id = $this->obtenerPropuesta($this->usuario('admin'), $accion);
+
+        $this->postJson(route('admin.asistente.accion.confirmar', $id))->assertUnprocessable()
+            ->assertJsonPath('mensaje', fn (string $mensaje) => str_contains($mensaje, 'Alumno 2:'));
+        $this->assertDatabaseCount('usuarios', 1);
+    }
+
+    public function test_lote_con_seccion_desactivada_falla_sin_crear_ningun_alumno(): void
+    {
+        $seccionB = Seccion::create(['nombre' => 'B', 'grado' => '5to', 'activo' => true]);
+        $accion = $this->propuesta(['datos' => [
+            ['dni' => '12345678', 'apellidos' => 'Pérez', 'nombres' => 'Juan', 'grado' => '5to', 'seccion' => 'A'],
+            ['dni' => '12345679', 'apellidos' => 'Ruiz', 'nombres' => 'Ana', 'grado' => '5to', 'seccion' => 'B'],
+        ]]);
+        $id = $this->obtenerPropuesta($this->usuario('admin'), $accion);
+        $seccionB->update(['activo' => false]);
+
+        $this->postJson(route('admin.asistente.accion.confirmar', $id))->assertUnprocessable();
+        $this->assertDatabaseCount('usuarios', 1);
+    }
+
+    public function test_limite_de_mensaje_es_1000_para_admin_y_500_para_estudiante(): void
+    {
+        Http::fake(['agente.test/*' => Http::response(['respuesta' => 'Respuesta.'], 200)]);
+        $this->actingAs($this->usuario('admin'), 'web')->postJson('/asistente/chat', ['mensaje' => str_repeat('a', 800)])->assertOk();
+        $this->actingAs($this->usuario('estudiante'), 'web')->postJson('/asistente/chat', ['mensaje' => str_repeat('a', 800)])->assertUnprocessable();
     }
 }

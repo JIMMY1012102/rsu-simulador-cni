@@ -69,8 +69,10 @@
 .cni-asistente__mensaje--error{border-color:#f5d2d2;background:#fff7f7;color:#9b2525}
 .cni-asistente__accion{border:1px solid #cfe0ff;border-radius:14px;background:#f5f9ff;padding:12px;color:#263653}
 .cni-asistente__accion h4{margin:0 0 9px;font-size:14px}
-.cni-asistente__accion dl{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;margin:0 0 12px;font-size:12px}
-.cni-asistente__accion dt{font-weight:700}.cni-asistente__accion dd{margin:0;overflow-wrap:anywhere}
+.cni-asistente__accion-tabla{overflow-x:auto;margin:0 0 12px}
+.cni-asistente__accion table{width:100%;border-collapse:collapse;font-size:11.5px}
+.cni-asistente__accion th,.cni-asistente__accion td{padding:5px 6px;border-bottom:1px solid #dbe6f7;text-align:left;white-space:nowrap}
+.cni-asistente__accion th{font-weight:700;color:#334155;background:#eaf2ff}
 .cni-asistente__accion-botones{display:flex;gap:8px}
 .cni-asistente__accion button{border:1px solid #cbd5e1;border-radius:9px;padding:8px 12px;background:#fff;color:#334155;font:inherit;cursor:pointer}
 .cni-asistente__accion .cni-asistente__accion-confirmar{border-color:var(--cni-blue);background:var(--cni-blue);color:#fff}
@@ -124,7 +126,7 @@
     </div>
     <div class="cni-asistente__pie">
         <form class="cni-asistente__form" data-form>
-            <input class="cni-asistente__entrada" name="mensaje" maxlength="500" required placeholder="Escribe tu pregunta…" autocomplete="off" aria-label="Escribe tu pregunta" @disabled(!config('asistente.enabled'))>
+            <input class="cni-asistente__entrada" name="mensaje" maxlength="{{ $usuarioAsistente?->rol === 'admin' ? 1000 : 500 }}" required placeholder="Escribe tu pregunta…" autocomplete="off" aria-label="Escribe tu pregunta" @disabled(!config('asistente.enabled'))>
             <button class="cni-asistente__microfono" type="button" data-microfono hidden aria-pressed="false" aria-label="Dictar por voz" title="Dictar por voz" @disabled(!config('asistente.enabled'))>🎤</button>
             <button class="cni-asistente__enviar" type="submit" aria-label="Enviar mensaje" @disabled(!config('asistente.enabled'))>↑</button>
         </form>
@@ -232,7 +234,7 @@
             dictado.onstart = () => marcarDictado(true);
             dictado.onresult = event => {
                 const texto = Array.from(event.results).map(r => r[0].transcript).join('');
-                input.value = (base + texto).slice(0, 500);
+                input.value = (base + texto).slice(0, input.maxLength > 0 ? input.maxLength : 500);
             };
             dictado.onerror = event => {
                 if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
@@ -246,21 +248,30 @@
         });
     }
     const addAccion = accion => {
-        if (!accionesUrl || accion?.tipo !== 'crear_alumno') return;
+        if (!accionesUrl || accion?.tipo !== 'crear_alumnos' || !Array.isArray(accion.datos)) return;
         const card = document.createElement('div');
         card.className = 'cni-asistente__accion';
         const title = document.createElement('h4');
-        title.textContent = 'Confirmar registro de alumno';
+        title.textContent = accion.datos.length === 1 ? 'Confirmar registro de 1 alumno' : `Confirmar registro de ${accion.datos.length} alumnos`;
         card.appendChild(title);
-        const details = document.createElement('dl');
-        [['DNI', 'dni'], ['Apellidos', 'apellidos'], ['Nombres', 'nombres'], ['Grado', 'grado'], ['Sección', 'seccion']].forEach(([label, key]) => {
-            const term = document.createElement('dt');
-            term.textContent = label;
-            const value = document.createElement('dd');
-            value.textContent = String(accion.datos?.[key] ?? '');
-            details.append(term, value);
+        // La tabla permite revisar todo el lote antes de confirmarlo de una sola vez.
+        const contenedor = document.createElement('div');
+        contenedor.className = 'cni-asistente__accion-tabla';
+        const tabla = document.createElement('table');
+        const encabezado = tabla.createTHead().insertRow();
+        ['#', 'DNI', 'Apellidos', 'Nombres', 'Grado', 'Sección'].forEach(texto => {
+            const celda = document.createElement('th');
+            celda.textContent = texto;
+            encabezado.appendChild(celda);
         });
-        card.appendChild(details);
+        const cuerpo = tabla.createTBody();
+        accion.datos.forEach((alumno, indice) => {
+            const fila = cuerpo.insertRow();
+            [String(indice + 1), alumno?.dni, alumno?.apellidos, alumno?.nombres, alumno?.grado, alumno?.seccion]
+                .forEach(valor => { fila.insertCell().textContent = String(valor ?? ''); });
+        });
+        contenedor.appendChild(tabla);
+        card.appendChild(contenedor);
         const buttons = document.createElement('div');
         buttons.className = 'cni-asistente__accion-botones';
         const confirm = document.createElement('button');
@@ -303,7 +314,7 @@
     };
     const sendMessage = async raw => {
         const mensaje = (raw || '').trim();
-        if (!mensaje || mensaje.length > 500 || send.disabled) return;
+        if (!mensaje || mensaje.length > input.maxLength || send.disabled) return;
         welcome?.remove();
         add(mensaje, 'usuario');
         input.value = '';

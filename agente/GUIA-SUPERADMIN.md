@@ -28,7 +28,7 @@ El agente recibe la identidad desde la sesión Laravel. El servidor MCP verifica
 
 ### Guía de procesos del panel
 - `guia_proceso(proceso)`: pasos, requisitos, advertencias y solución de errores de los procesos de /administracion. El contenido se edita en `agente/guias_admin.json`.
-- `proponer_alumno(dni, apellidos, nombres, grado, seccion)`: prepara la propuesta de un alumno individual para confirmarla en el chat.
+- `proponer_alumnos(alumnos)`: prepara una propuesta de 1 a 7 alumnos, una línea por alumno con el formato `DNI; apellidos; nombres; grado; sección`, para confirmarla en el chat.
 
 Ejemplos de pregunta:
 - «¿Cómo agrego alumnos?»
@@ -52,14 +52,14 @@ Ejemplos de pregunta:
 4. **Resolver:** entrar al panel administrativo de Laravel en `/administracion`. Las operaciones de escritura siguen ejecutándose en los formularios y controladores existentes.
 5. **Verificar:** volver a consultar las herramientas MCP y comprobar que el cambio se refleje en la base de datos.
 
-### Registrar un alumno desde el chat
+### Registrar alumnos desde el chat
 
-1. **Pedir:** solicita registrar a un alumno e indica su DNI, apellidos, nombres, grado y sección; el asistente pregunta solo por los datos que falten.
-2. **Propuesta:** el agente consulta la sección activa y revisa duplicados, pero no crea ni modifica registros.
-3. **Confirmar o cancelar:** revisa los datos de la tarjeta y pulsa «Confirmar» o «Cancelar» en el chat.
-4. **Revalidación y creación:** Laravel revalida los datos y crea al alumno únicamente tras la confirmación del administrador.
+1. **Pedir:** solicita registrar hasta 7 alumnos por mensaje, una línea por alumno: `DNI; apellidos; nombres; grado; sección`; el asistente pregunta solo por los datos que falten.
+2. **Propuesta:** el agente consulta las secciones activas y revisa duplicados, pero no crea ni modifica registros. Si un alumno falla, no propone el lote.
+3. **Revisión y confirmación:** revisa la tabla con todos los alumnos y pulsa el único «Confirmar» o «Cancelar» en el chat.
+4. **Revalidación y creación:** Laravel revalida el lote y registra a todos los alumnos o a ninguno, únicamente tras la confirmación del administrador.
 
-La propuesta dura 10 minutos y solo se puede usar una vez. Para registrar varios alumnos, usa la importación por Excel con `guia_proceso`.
+La propuesta dura 10 minutos y solo se puede usar una vez. Para más de 7 alumnos, usa la importación por Excel con `guia_proceso`.
 
 ## Preguntas listas para usar
 
@@ -79,7 +79,7 @@ La propuesta dura 10 minutos y solo se puede usar una vez. Para registrar varios
 - Todas las herramientas MCP de este conjunto son **solo lectura** y usan consultas SELECT parametrizadas con límites.
 - No se consultan contraseñas, hashes, tokens de sesión ni claves API.
 - La conexión de base de datos del agente debe conservar permisos SELECT mínimos. El script `crear_usuario_solo_lectura.sql` incluye únicamente las columnas de usuario necesarias.
-- El agente solo propone el registro de un alumno; Laravel lo crea si el administrador confirma en el chat. Las demás operaciones de escritura siguen en `/administracion` y nunca deben presentarse como ejecutadas por el agente.
+- El agente solo propone el registro de 1 a 7 alumnos por mensaje; Laravel los registra todos o ninguno si el administrador confirma en el chat. Las demás operaciones de escritura siguen en `/administracion` y nunca deben presentarse como ejecutadas por el agente.
 - No se deben exponer datos personales completos en informes generales. La ficha individual solo se consulta cuando el administrador identifica a un estudiante concreto.
 - Una alerta estructural no demuestra que el contenido pedagógico de una pregunta sea incorrecto; requiere revisión humana.
 

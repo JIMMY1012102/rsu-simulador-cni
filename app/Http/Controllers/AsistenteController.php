@@ -17,7 +17,8 @@ class AsistenteController extends Controller
         abort_unless($usuario && in_array($usuario->rol, ['estudiante', 'admin'], true), 403);
 
         $datos = $request->validate([
-            'mensaje' => ['required', 'string', 'min:1', 'max:500'],
+            // El admin puede pegar hasta 7 alumnos; el estudiante mantiene 500.
+            'mensaje' => ['required', 'string', 'min:1', 'max:'.($usuario->rol === 'admin' ? 1000 : 500)],
             'sesion' => ['nullable', 'string', 'max:120'],
         ]);
 
@@ -65,26 +66,28 @@ class AsistenteController extends Controller
             return null;
         }
         $validacion = Validator::make($accion, [
-            'tipo' => ['required', 'in:crear_alumno'],
-            'datos.dni' => ['required', 'string', 'regex:/^[0-9]{8}$/D'],
-            'datos.apellidos' => ['required', 'string', 'max:100'],
-            'datos.nombres' => ['required', 'string', 'max:100'],
-            'datos.grado' => ['required', 'string', 'max:20'],
-            'datos.seccion' => ['required', 'string', 'max:10'],
+            'tipo' => ['required', 'in:crear_alumnos'],
+            'datos' => ['required', 'array', 'min:1', 'max:7'],
+            'datos.*' => ['required', 'array'],
+            'datos.*.dni' => ['required', 'string', 'regex:/^[0-9]{8}$/D'],
+            'datos.*.apellidos' => ['required', 'string', 'max:100'],
+            'datos.*.nombres' => ['required', 'string', 'max:100'],
+            'datos.*.grado' => ['required', 'string', 'max:20'],
+            'datos.*.seccion' => ['required', 'string', 'max:10'],
         ]);
         if ($validacion->fails()) {
             return null;
         }
 
         $id = (string) Str::uuid();
-        $datos = Arr::only($accion['datos'], ['dni', 'apellidos', 'nombres', 'grado', 'seccion']);
+        $datos = array_map(fn (array $alumno) => Arr::only($alumno, ['dni', 'apellidos', 'nombres', 'grado', 'seccion']), array_values($accion['datos']));
         $request->session()->forget('asistente.acciones');
         $request->session()->put("asistente.acciones.$id", [
-            'tipo' => 'crear_alumno',
+            'tipo' => 'crear_alumnos',
             'datos' => $datos,
             'vence' => now()->addMinutes(10)->timestamp,
         ]);
 
-        return ['id' => $id, 'tipo' => 'crear_alumno', 'datos' => $datos];
+        return ['id' => $id, 'tipo' => 'crear_alumnos', 'datos' => $datos];
     }
 }

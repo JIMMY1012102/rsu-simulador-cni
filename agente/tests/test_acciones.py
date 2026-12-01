@@ -1,6 +1,6 @@
 import unittest
 
-from acciones import TIPO_CREAR_ALUMNO, extraer_accion, normalizar_alumno
+from acciones import MAX_ALUMNOS, TIPO_CREAR_ALUMNOS, extraer_accion, normalizar_alumno, parsear_alumnos
 
 
 class AccionesTest(unittest.TestCase):
@@ -35,14 +35,65 @@ class AccionesTest(unittest.TestCase):
                 self.assertIsNotNone(error)
 
     def test_extrae_solo_propuesta_de_la_herramienta_admin(self):
-        texto = '{"propuesta":{"tipo":"crear_alumno","datos":{"dni":"12345678"}}}'
-        esperada = {"tipo": TIPO_CREAR_ALUMNO, "datos": {"dni": "12345678"}}
+        texto = '{"propuesta":{"tipo":"crear_alumnos","datos":[{"dni":"12345678"}]}}'
+        esperada = {"tipo": TIPO_CREAR_ALUMNOS, "datos": [{"dni": "12345678"}]}
 
-        self.assertEqual(extraer_accion("proponer_alumno", texto, "admin"), esperada)
-        self.assertIsNone(extraer_accion("proponer_alumno", texto, "estudiante"))
+        self.assertEqual(extraer_accion("proponer_alumnos", texto, "admin"), esperada)
+        self.assertIsNone(extraer_accion("proponer_alumnos", texto, "estudiante"))
         self.assertIsNone(extraer_accion("otra_herramienta", texto, "admin"))
-        self.assertIsNone(extraer_accion("proponer_alumno", "no es JSON", "admin"))
-        self.assertIsNone(extraer_accion("proponer_alumno", '{"propuesta":{"tipo":"otro"}}', "admin"))
+        self.assertIsNone(extraer_accion("proponer_alumnos", "no es JSON", "admin"))
+        self.assertIsNone(extraer_accion("proponer_alumnos", '{"propuesta":{"tipo":"otro","datos":[]}}', "admin"))
+        self.assertIsNone(extraer_accion("proponer_alumnos", '{"propuesta":{"tipo":"crear_alumnos","datos":{}}}', "admin"))
+
+    def test_parsea_tres_lineas_con_punto_y_coma(self):
+        alumnos, errores = parsear_alumnos(
+            "12345678; Pérez; Juan; 5to; A\n12345679; Ruiz; Ana; 5to; B\n12345680; Soto; Luis; 6to; A"
+        )
+
+        self.assertEqual([numero for numero, _ in alumnos], [1, 2, 3])
+        self.assertEqual(len(alumnos), 3)
+        self.assertEqual(errores, [])
+
+    def test_acepta_tab_y_coma(self):
+        alumnos, errores = parsear_alumnos("12345678\tPérez\tJuan\t5to\tA\n12345679,Ruiz,Ana,5to,B")
+
+        self.assertEqual([numero for numero, _ in alumnos], [1, 2])
+        self.assertEqual(errores, [])
+
+    def test_limita_siete_alumnos(self):
+        linea = "12345678; Pérez; Juan; 5to; A"
+        alumnos, errores = parsear_alumnos("\n".join([linea] * (MAX_ALUMNOS + 1)))
+
+        self.assertEqual(alumnos, [])
+        self.assertIn("Máximo 7", errores[0])
+
+    def test_rechaza_linea_con_cuatro_campos(self):
+        alumnos, errores = parsear_alumnos("12345678; Pérez; Juan; 5to")
+
+        self.assertEqual(alumnos, [])
+        self.assertIn("Alumno 1: se esperaban 5 datos", errores[0])
+
+    def test_error_de_dni_conserva_numero_y_otros_validos(self):
+        alumnos, errores = parsear_alumnos(
+            "12345678; Pérez; Juan; 5to; A\n1234567; Ruiz; Ana; 5to; B\n12345680; Soto; Luis; 6to; A"
+        )
+
+        self.assertEqual([numero for numero, _ in alumnos], [1, 3])
+        self.assertTrue(errores[0].startswith("Alumno 2: El DNI"))
+
+    def test_detecta_dni_y_persona_repetidos(self):
+        _, errores = parsear_alumnos(
+            "12345678; Pérez; Juan; 5to; A\n12345678; Ruiz; Ana; 5to; B\n12345680; Pérez; Juan; 5to; A"
+        )
+
+        self.assertEqual(len(errores), 2)
+        self.assertTrue(all("está repetido en la lista" in error for error in errores))
+
+    def test_rechaza_texto_vacio(self):
+        alumnos, errores = parsear_alumnos("  \n")
+
+        self.assertEqual(alumnos, [])
+        self.assertIn("Indica al menos un alumno", errores[0])
 
 
 if __name__ == "__main__":

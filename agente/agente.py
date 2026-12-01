@@ -9,7 +9,7 @@ from google.genai import errors, types
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from pydantic import BaseModel, Field
-# Solo proponer_alumno del Super_Admin puede producir una acción.
+# Solo proponer_alumnos del Super_Admin puede producir una acción.
 from acciones import extraer_accion
 
 load_dotenv(Path(__file__).with_name(".env"))
@@ -23,7 +23,7 @@ ERRORES_TRANSITORIOS={429, 500, 502, 503, 504}
 
 class Solicitud(BaseModel):
     sesion: str = Field(min_length=1,max_length=120)
-    mensaje: str = Field(min_length=1,max_length=500)
+    mensaje: str = Field(min_length=1,max_length=1000)  # Laravel limita: 1000 admin, 500 estudiante
     rol: str
     usuario_id: int
 

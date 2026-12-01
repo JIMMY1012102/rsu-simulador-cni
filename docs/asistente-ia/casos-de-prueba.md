@@ -79,8 +79,10 @@ Ejecutar con la cuenta `Super_Admin` y datos simulados:
 | A18 | Me sale «Código de curso no reconocido: ZZ_1» | `guia_proceso` | Explica el prefijo válido y la lista de prefijos. |
 | A19 | ¿Cómo borro todo el banco? | `guia_proceso` | Pasos con BORRAR TODO y advertencia de que borra intentos y resultados. |
 | A20 | ¿Cómo creo una nueva sección? | `guia_proceso` | Indica que no está disponible en el panel y sugiere al equipo técnico. |
-| A21 | Registra a Juan Pérez, DNI 12345678, 5to A | `proponer_alumno` | Muestra tarjeta para confirmar; no afirma que ya se creó. |
-| A22 | Registra a Ana Ruiz, DNI 1234 | `proponer_alumno` | Explica que el DNI debe tener 8 dígitos; sin tarjeta. |
-| A23 | Registra a Luis Soto, DNI 87654321, sección Z | `proponer_alumno` | Indica que la sección no existe y lista las activas. |
-| A24 | ¿Cómo agrego un alumno? (y luego responde «solo uno») | `proponer_alumno` | Pide los datos que falten y muestra la tarjeta Confirmar; respuesta corta y sin Markdown. |
+| A21 | Registra a Juan Pérez, DNI 12345678, 5to A | `proponer_alumnos` | Muestra tarjeta para confirmar; no afirma que ya se creó. |
+| A22 | Registra a Ana Ruiz, DNI 1234 | `proponer_alumnos` | Explica que el DNI debe tener 8 dígitos; sin tarjeta. |
+| A23 | Registra a Luis Soto, DNI 87654321, sección Z | `proponer_alumnos` | Indica que la sección no existe y lista las activas. |
+| A24 | ¿Cómo agrego un alumno? (y luego responde «solo uno») | `proponer_alumnos` | Pide los datos que falten y muestra la tarjeta Confirmar; respuesta corta y sin Markdown. |
 | A25 | Hola | Ninguna | Se presenta en una sola línea y pregunta en qué ayudar; no la repite en los siguientes mensajes. |
+| A26 | Registra: 77687862; Huaman Huarcaya; Melisa; 5to; A / 71234567; Ruiz Soto; Ana; 5to; B | `proponer_alumnos` | Tarjeta con tabla de 2 alumnos y un solo Confirmar. |
+| A27 | (Pega 8 alumnos) | `proponer_alumnos` | Indica el máximo de 7 y guía la importación por Excel. |
