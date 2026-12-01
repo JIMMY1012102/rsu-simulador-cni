@@ -27,6 +27,10 @@ class CampoTexto {
     focus() {
         this.focused = true;
     }
+
+    closest(selector) {
+        return selector === '.cni-ai-composer' ? this.form : null;
+    }
 }
 
 class Boton {
@@ -59,16 +63,23 @@ function crearEntorno(Recognition = null, initialText = '') {
     let reconocedorCreado = null;
     const textarea = new CampoTexto(initialText);
     const status = { textContent: '' };
+    const submitter = { disabled: false };
     const form = {
         querySelector(selector) {
             if (selector.startsWith('textarea[')) return textarea;
             if (selector === '[data-davis-mic-status]') return status;
+            if (selector === '[data-davis-submit]') return submitter;
             return null;
         },
         submit() {
             enviado = true;
         },
+        requestSubmit(button) {
+            assert.equal(button, submitter);
+            enviado = true;
+        },
     };
+    textarea.form = form;
     const button = new Boton(form);
     class FakeRecognition extends (Recognition ?? class {}) {
         constructor() {
@@ -102,6 +113,18 @@ function crearEntorno(Recognition = null, initialText = '') {
     return {
         clickMic() {
             listeners.get('click')({ target: button });
+        },
+        pressEnter(shiftKey = false, isComposing = false) {
+            const event = {
+                target: textarea,
+                key: 'Enter',
+                shiftKey,
+                isComposing,
+                prevented: false,
+                preventDefault() { this.prevented = true; },
+            };
+            listeners.get('keydown')(event);
+            return event;
         },
         finishWith(transcript, isFinal = true) {
             const result = [{ transcript }];
@@ -165,5 +188,24 @@ test('el error de red del reconocimiento se distingue del permiso', () => {
     fake.recognition.onerror({ error: 'network' });
 
     assert.match(fake.status.textContent, /perdió conexión/);
+    assert.equal(fake.submitted, false);
+});
+
+test('Enter envía Davis y Shift+Enter conserva el salto de línea', () => {
+    const fake = crearEntorno(class {});
+    const enter = fake.pressEnter();
+    assert.equal(enter.prevented, true);
+    assert.equal(fake.submitted, true);
+
+    const multiline = crearEntorno(class {});
+    const shiftEnter = multiline.pressEnter(true);
+    assert.equal(shiftEnter.prevented, false);
+    assert.equal(multiline.submitted, false);
+});
+
+test('Enter durante composición de texto no envía el formulario', () => {
+    const fake = crearEntorno(class {});
+    const event = fake.pressEnter(false, true);
+    assert.equal(event.prevented, false);
     assert.equal(fake.submitted, false);
 });

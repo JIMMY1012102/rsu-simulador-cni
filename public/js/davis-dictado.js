@@ -119,5 +119,16 @@
         }
     });
 
+    document.addEventListener('keydown', (evento) => {
+        const formulario = evento.target.closest?.('.cni-ai-composer');
+        const textarea = formulario?.querySelector('textarea[wire\\:model="pregunta"]');
+        if (!textarea || evento.key !== 'Enter' || evento.shiftKey || evento.isComposing) return;
+
+        evento.preventDefault();
+        const enviar = formulario?.querySelector('[data-davis-submit]');
+        if (!formulario || !enviar || enviar.disabled) return;
+        formulario.requestSubmit(enviar);
+    });
+
     document.addEventListener('livewire:navigating', detenerDictadoActivo);
 })();
