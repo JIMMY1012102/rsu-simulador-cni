@@ -37,6 +37,7 @@ class AdministracionAcademicaTest extends TestCase
             ['area_id' => $id, 'nombre' => 'Álgebra'],
             ['activo' => true]
         );
+
         return DB::table('temas')->where('area_id', $id)->where('nombre', 'Álgebra')->value('id');
     }
 
@@ -59,7 +60,6 @@ class AdministracionAcademicaTest extends TestCase
         $this->get(route('admin.inicio'))->assertRedirect(route('admin.subtemas.index'));
         $this->get(route('admin.subtemas.index'))->assertOk()->assertSee('Categorías');
         $this->get(route('admin.preguntas.index'))->assertOk()->assertDontSee('Nueva pregunta');
-        $this->get(route('admin.simulacros.create'))->assertOk();
 
         foreach (['estudiante', 'docente'] as $rol) {
             $this->actingAs($this->usuario($rol), 'web');
@@ -67,9 +67,7 @@ class AdministracionAcademicaTest extends TestCase
             $this->get(route('admin.preguntas.index'))->assertForbidden();
             $this->post(route('admin.importar.cargar'), [])->assertForbidden();
         }
-        $this->post(route('admin.simulacros.store'), [])->assertForbidden();
     }
-
 
     public function test_con_panel_academico_apagado_el_admin_conserva_su_login_original(): void
     {
@@ -104,10 +102,11 @@ class AdministracionAcademicaTest extends TestCase
         $this->actingAs($this->usuario('admin'), 'web');
         $this->get('/administracion/preguntas/nueva')->assertNotFound();
         $this->get('/administracion/preguntas/1/editar')->assertNotFound();
+        // La vista de administración conserva rutas de lectura (405); la API retirada no existe (404).
         $this->post('/administracion/preguntas', $this->datosPregunta())->assertStatus(405);
         $this->put('/administracion/preguntas/1', $this->datosPregunta())->assertStatus(405);
-        $this->post('/api/preguntas', $this->datosPregunta())->assertStatus(405);
-        $this->put('/api/preguntas/1', $this->datosPregunta())->assertStatus(405);
+        $this->post('/api/preguntas', $this->datosPregunta())->assertNotFound();
+        $this->put('/api/preguntas/1', $this->datosPregunta())->assertNotFound();
         $this->assertDatabaseCount('preguntas', 0);
         $this->get(route('admin.importar.index'))->assertOk()->assertSee('Confirmar importación');
     }

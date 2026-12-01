@@ -6,7 +6,6 @@ use App\Http\Controllers\Admin\BancoPreguntasController;
 use App\Http\Controllers\Admin\VaciarBancoPreguntasController;
 use App\Http\Controllers\Admin\BancoGestionController;
 use App\Http\Controllers\Admin\CatalogoController;
-use App\Http\Controllers\Admin\SimulacrosController;
 use App\Http\Middleware\SoloAdministrador;
 use App\Http\Controllers\ExamenController;
 use App\Http\Controllers\Alumno\OrientacionController;
@@ -43,7 +42,6 @@ Route::middleware(['auth:web', EnsureActiveUser::class, FeatureAlumnoAreas::clas
             ->where('canal', 'UC[A-Za-z0-9_-]{22}')
             ->middleware('throttle:30,1')->name('academias.ultimo-video');
         Route::get('/becas', [OrientacionController::class, 'becas'])->name('becas');
-        Route::post('/carrera', [OrientacionController::class, 'guardarCarrera'])->name('carrera.guardar');
         Route::get('/tema/{tema}', [OrientacionController::class, 'tema'])
             ->whereNumber('tema')->name('tema');
         Route::get('/resultados/{intento}', [OrientacionController::class, 'resultados'])
@@ -74,9 +72,6 @@ Route::middleware(['auth:web', EnsureActiveUser::class, SoloAdministrador::class
         Route::delete('/preguntas/todas', VaciarBancoPreguntasController::class)->middleware('throttle:3,10')->name('preguntas.destroy-all');
         Route::get('/preguntas/{pregunta}', [BancoPreguntasController::class, 'show'])->whereNumber('pregunta')->name('preguntas.show');
         Route::delete('/preguntas/{pregunta}', [BancoPreguntasController::class, 'destroy'])->whereNumber('pregunta')->name('preguntas.destroy');
-        Route::get('/simulacros', [SimulacrosController::class, 'index'])->name('simulacros.index');
-        Route::get('/simulacros/nuevo', [SimulacrosController::class, 'create'])->name('simulacros.create');
-        Route::post('/simulacros', [SimulacrosController::class, 'store'])->name('simulacros.store');
     });
 
 // Pantalla de examen del alumno; reanuda intentos propios y valida tiempo en el servidor.
@@ -84,14 +79,9 @@ Route::middleware(['auth:web', EnsureActiveUser::class, FeatureAlumnoAreas::clas
     Route::get('/alumno/examen/vista-previa', Examen::class)->name('examen.vacio');
     Route::post('/alumno/examen/iniciar', [ExamenController::class, 'independiente'])
         ->name('examen.independiente');
-    Route::post('/simulacros/{simulacro}/iniciar', [ExamenController::class, 'iniciar'])
-        ->whereNumber('simulacro')->name('examen.iniciar');
     Route::get('/intentos/{intento}/examen', Examen::class)
         ->whereNumber('intento')->name('examen');
 });
-
-// Compatibilidad con los módulos existentes: JSON con sesión y CSRF.
-Route::prefix('api')->group(base_path('routes/api.php'));
 
 Route::get('/docente', PanelDocente::class)
     ->middleware(['auth:web', EnsureActiveUser::class])->name('docente.panel');

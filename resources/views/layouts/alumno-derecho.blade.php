@@ -23,7 +23,7 @@
     $menu = [
         'inicio' => ['Inicio', 'nav-inicio.svg', $enlaceInicio],
         'perfil' => ['Mi perfil', 'nav-perfil.svg', $esAlumno ? route('alumno.perfil') : '#'],
-        'simulador' => ['Simulador', 'nav-simulador.svg', $esAlumno ? route('alumno.intentos') : '#'],
+        'simulador' => ['Simulador', 'nav-simulador.svg', $esAlumno ? route('alumno.panel') : '#'],
         'oferta' => ['Oferta formativa', 'nav-oferta.svg', '#'],
         'recursos' => ['Recursos', 'nav-recursos.svg', '#'],
         'ayuda' => ['Ayuda y contacto', 'nav-ayuda.svg', '#'],

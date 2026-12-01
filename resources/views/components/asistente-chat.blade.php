@@ -8,7 +8,7 @@
         : 'images/escudo-cni.png';
     $mascotaAsistenteUrl = asset($rutaMascotaAsistente).'?v='.filemtime(public_path($rutaMascotaAsistente));
 @endphp
-<div class="cni-asistente" data-asistente>
+<div class="cni-asistente" data-asistente data-habilitado="{{ config('asistente.enabled') ? '1' : '0' }}">
 <style>
 .cni-asistente{--cni-blue:#2563eb;--cni-cyan:#0891b2;--cni-ink:#17233f;--cni-muted:#71809a;position:fixed;right:26px;bottom:24px;z-index:10000;font-family:inherit;color:var(--cni-ink)}
 .cni-asistente *{box-sizing:border-box}
@@ -29,7 +29,7 @@
 .cni-asistente__nombre{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:800;letter-spacing:-.3px;color:#172b4d}
 .cni-asistente__insignia{padding:3px 8px;border-radius:999px;background:#e8f1ff;color:#2563eb;font-size:9px;font-weight:800;letter-spacing:1px}
 .cni-asistente__estado{display:flex;align-items:center;gap:7px;font-size:11px;color:#71809a}
-.cni-asistente__estado:before{content:"";width:7px;height:7px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 3px #dcfce7}
+.cni-asistente__estado:before{content:"";width:7px;height:7px;border-radius:50%;background:#94a3b8;box-shadow:0 0 0 3px #e2e8f0}.cni-asistente__estado.is-enabled:before{background:#22c55e;box-shadow:0 0 0 3px #dcfce7}
 .cni-asistente__cerrar{width:36px;height:36px;border:1px solid #e1e8f2;border-radius:12px;background:#fff;color:#64748b;font-size:21px;line-height:1;cursor:pointer;transition:background .2s}
 .cni-asistente__cerrar:hover{background:#f1f5f9}
 .cni-asistente__mensajes{padding:18px 17px;overflow:auto;flex:1;display:flex;flex-direction:column;gap:14px;background:radial-gradient(ellipse at 8% 0%,#edf5ff 0,transparent 44%),radial-gradient(ellipse at 100% 100%,#effbff 0,transparent 40%),#fbfdff}
@@ -85,7 +85,7 @@
         <span class="cni-asistente__avatar"><img src="{{ $mascotaAsistenteUrl }}" alt="Mascota de {{ $nombreAsistente }}" width="49" height="49"></span>
         <span class="cni-asistente__identidad">
             <span class="cni-asistente__nombre">{{ $nombreAsistente }} <span class="cni-asistente__insignia">IA</span></span>
-            <span class="cni-asistente__estado">En línea · listo para ayudarte</span>
+            <span class="cni-asistente__estado {{ config('asistente.enabled') ? 'is-enabled' : 'is-disabled' }}">{{ config('asistente.enabled') ? 'Servicio habilitado · listo para ayudarte' : 'Servicio desactivado' }}</span>
         </span>
         <button class="cni-asistente__cerrar" type="button" data-cerrar aria-label="Cerrar chat">×</button>
     </header>
@@ -94,14 +94,14 @@
             <div class="cni-asistente__bienvenida-avatar"><img src="{{ $mascotaAsistenteUrl }}" alt="" width="78" height="78"></div>
             <span class="cni-asistente__eyebrow">ASISTENTE IA · CNI</span>
             <h3>¡Hola! Soy {{ $nombreAsistente }}</h3>
-            <p>Tu asistente está listo para ayudarte. Estoy aquí para acompañarte en tu aprendizaje.</p>
+            <p>{{ config('asistente.enabled') ? 'Soy tu asistente de inteligencia artificial. Puedo ayudarte con tus resultados, rendimiento, progreso, simulacros y práctica académica.' : 'El asistente está desactivado en este momento. El chat seguirá visible, pero podrás enviar consultas cuando el servicio vuelva a estar habilitado.' }}</p>
 
         </div>
     </div>
     <div class="cni-asistente__pie">
         <form class="cni-asistente__form" data-form>
-            <input class="cni-asistente__entrada" name="mensaje" maxlength="500" required placeholder="Escribe tu pregunta…" autocomplete="off" aria-label="Escribe tu pregunta">
-            <button class="cni-asistente__enviar" type="submit" aria-label="Enviar mensaje">↑</button>
+            <input class="cni-asistente__entrada" name="mensaje" maxlength="500" required placeholder="Escribe tu pregunta…" autocomplete="off" aria-label="Escribe tu pregunta" @disabled(!config('asistente.enabled'))>
+            <button class="cni-asistente__enviar" type="submit" aria-label="Enviar mensaje" @disabled(!config('asistente.enabled'))>↑</button>
         </form>
         <p class="cni-asistente__nota">Asistente inteligente · Simulador CNI</p>
     </div>

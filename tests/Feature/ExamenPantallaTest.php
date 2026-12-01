@@ -5,9 +5,10 @@ namespace Tests\Feature;
 use App\Livewire\Examen;
 use App\Models\Usuario;
 use App\Services\IntentoService;
-use Database\Seeders\ExamenDemoSeeder;
+use App\Support\PerfilExamenCni;
 use Database\Seeders\AreaPostulacionSeeder;
 use Database\Seeders\CarreraSeeder;
+use Database\Seeders\ExamenDemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -53,25 +54,37 @@ class ExamenPantallaTest extends TestCase
         return app(IntentoService::class)->preguntas($intento)->values();
     }
 
-    public function test_iniciar_crea_el_intento_y_al_repetir_lo_reanuda(): void
+    private function bancoIndependiente(): void
     {
-        $this->actingAs($this->alumno, 'web');
-
-        $primera = $this->post(route('examen.iniciar', $this->simulacro));
-        $intento = DB::table('intentos')->value('id');
-        $primera->assertRedirect(route('examen', $intento));
-
-        $this->post(route('examen.iniciar', $this->simulacro))->assertRedirect(route('examen', $intento));
-        $this->assertDatabaseCount('intentos', 1);
+        foreach (PerfilExamenCni::CURSOS as [$nombre, $bloque]) {
+            DB::table('areas')->updateOrInsert(['nombre' => $nombre], ['bloque' => $bloque, 'activo' => true]);
+            $area = (int) DB::table('areas')->where('nombre', $nombre)->value('id');
+            DB::table('temas')->updateOrInsert(['area_id' => $area, 'nombre' => $nombre], ['activo' => true]);
+            $tema = (int) DB::table('temas')->where('area_id', $area)->where('nombre', $nombre)->value('id');
+            for ($i = 0; $i < 30; $i++) {
+                $pregunta = DB::table('preguntas')->insertGetId([
+                    'tema_id' => $tema, 'enunciado' => $nombre.' pregunta '.$i,
+                    'nivel' => 'intermedio', 'solucion' => 'Solución', 'activo' => true,
+                ]);
+                foreach (['A', 'B', 'C', 'D', 'E'] as $letra) {
+                    DB::table('alternativas')->insert([
+                        'pregunta_id' => $pregunta, 'letra' => $letra,
+                        'texto' => 'Alternativa '.$letra, 'es_correcta' => $letra === 'A',
+                    ]);
+                }
+            }
+        }
     }
 
-    public function test_iniciar_un_simulacro_no_disponible_vuelve_con_error(): void
+    public function test_iniciar_crea_el_intento_y_al_repetir_lo_reanuda(): void
     {
-        DB::table('simulacros')->where('id', $this->simulacro)->update(['activo' => false]);
-
-        $this->actingAs($this->alumno, 'web')->from(route('panel'))
-            ->post(route('examen.iniciar', $this->simulacro))
-            ->assertRedirect(route('panel'))->assertSessionHasErrors('simulacro_id');
+        $this->bancoIndependiente();
+        $this->actingAs($this->alumno, 'web');
+        $primera = $this->post(route('examen.independiente'));
+        $intento = DB::table('intentos')->where('usuario_id', $this->alumno->id)->value('id');
+        $primera->assertRedirect(route('examen', $intento));
+        $this->post(route('examen.independiente'))->assertRedirect(route('examen', $intento));
+        $this->assertDatabaseCount('intentos', 1);
     }
 
     public function test_muestra_la_pregunta_con_su_area_sin_revelar_la_clave(): void
