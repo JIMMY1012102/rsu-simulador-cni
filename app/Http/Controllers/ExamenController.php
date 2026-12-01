@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Services\Alumno\ExamenIndependienteService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class ExamenController extends Controller
 {
