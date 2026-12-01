@@ -69,6 +69,11 @@ def admin():
         raise PermissionError("Rol o identidad de administrador no autorizados.")
 
 
+def docente():
+    if ROL != "docente" or not USUARIO_ID.isdigit() or int(USUARIO_ID) < 1:
+        raise PermissionError("Rol o identidad de docente no autorizados.")
+
+
 if ROL == "estudiante":
     # La identidad y el área se obtienen de usuarios; nunca se reciben del modelo.
     AREAS_DEL_ESTUDIANTE = """
@@ -327,6 +332,194 @@ elif ROL == "admin":
               AND re.estado_respuesta IS NOT NULL
             GROUP BY p.id,p.enunciado,a.nombre,t.nombre HAVING COUNT(*)>=5
             ORDER BY porcentaje_acierto ASC LIMIT %s""", (acotar_limite(limite),))
+
+elif ROL == "docente":
+    def seccion_docente() -> dict | None:
+        """Resuelve la sección desde la identidad confiable, nunca desde Gemini."""
+        docente()
+        filas = json.loads(consultar(
+            """SELECT s.id AS seccion_id, s.nombre, s.grado
+               FROM usuarios d
+               JOIN secciones s ON s.id = d.seccion_id AND s.activo = 1
+               WHERE d.id = %s AND d.rol = 'docente' AND d.activo = 1
+               LIMIT 1""",
+            (int(USUARIO_ID),),
+        ))
+        return filas[0] if filas else None
+
+    def consultar_datos_seccion(sql: str, params=()) -> str:
+        """Ejecuta una consulta interna fija, acotada a la sección autenticada."""
+        seccion = seccion_docente()
+        if seccion is None:
+            return json.dumps({
+                "datos_disponibles": False,
+                "motivo": "El docente no tiene una sección activa asignada.",
+            }, ensure_ascii=False)
+        return consultar(sql, (int(seccion["seccion_id"]), *params))
+
+    @mcp.tool(description=(
+        "Consulta el resumen agregado de la sección activa del docente autenticado: "
+        "estudiantes activos, intentos de simulacro calificados, simulacros con resultados "
+        "y promedio de puntaje. No devuelve nombres ni resultados individuales."
+    ))
+    def consultar_resumen_seccion() -> str:
+        docente()
+        seccion = seccion_docente()
+        if seccion is None:
+            return json.dumps({
+                "datos_disponibles": False,
+                "motivo": "El docente no tiene una sección activa asignada.",
+            }, ensure_ascii=False)
+        filas = json.loads(consultar(
+            """SELECT s.nombre AS seccion, s.grado,
+                      (SELECT COUNT(*) FROM usuarios u
+                       WHERE u.seccion_id = s.id AND u.rol = 'estudiante' AND u.activo = 1)
+                        AS estudiantes_activos,
+                      COUNT(DISTINCT CASE WHEN sm.id IS NOT NULL THEN i.id END)
+                        AS evaluaciones_calificadas,
+                      COUNT(DISTINCT CASE WHEN sm.id IS NOT NULL THEN u.id END)
+                        AS estudiantes_con_resultado,
+                      COUNT(DISTINCT CASE WHEN sm.id IS NOT NULL THEN i.simulacro_id END)
+                        AS simulacros_con_resultados,
+                      ROUND(AVG(CASE WHEN sm.id IS NOT NULL THEN i.puntaje_total END), 2)
+                        AS promedio_puntaje
+               FROM secciones s
+               LEFT JOIN usuarios u ON u.seccion_id = s.id
+                    AND u.rol = 'estudiante' AND u.activo = 1
+               LEFT JOIN intentos i ON i.usuario_id = u.id AND i.tipo = 'simulacro'
+                    AND i.estado IN ('finalizado', 'enviado_auto')
+                    AND i.puntaje_total IS NOT NULL
+               LEFT JOIN simulacros sm ON sm.id = i.simulacro_id AND sm.activo = 1
+               WHERE s.id = %s AND s.activo = 1
+               GROUP BY s.id, s.nombre, s.grado
+               LIMIT 1""",
+            (int(seccion["seccion_id"]),),
+        ))
+        if not filas:
+            return json.dumps({"datos_disponibles": False, "motivo": "La sección no tiene datos disponibles."}, ensure_ascii=False)
+        return json.dumps({"datos_disponibles": True, **filas[0]}, ensure_ascii=False)
+
+    @mcp.tool(description=(
+        "Consulta el estudiante con mayor promedio de puntaje entre sus simulacros "
+        "calificados en la sección activa del docente. Devuelve solo su nombre, promedio "
+        "y cantidad de intentos; no incluye respuestas ni datos personales adicionales. "
+        "Úsala solo cuando el docente pregunte expresamente quién obtuvo el mejor rendimiento."
+    ))
+    def consultar_mejor_estudiante() -> str:
+        docente()
+        resultado = consultar_datos_seccion(
+            """SELECT u.nombres, u.apellidos,
+                      ROUND(AVG(i.puntaje_total), 2) AS promedio_puntaje,
+                      COUNT(DISTINCT i.id) AS intentos_calificados
+               FROM secciones s
+               JOIN usuarios u ON u.seccion_id = s.id
+                    AND u.rol = 'estudiante' AND u.activo = 1
+               JOIN intentos i ON i.usuario_id = u.id AND i.tipo = 'simulacro'
+                    AND i.estado IN ('finalizado', 'enviado_auto')
+                    AND i.puntaje_total IS NOT NULL
+               JOIN simulacros sm ON sm.id = i.simulacro_id AND sm.activo = 1
+               WHERE s.id = %s AND s.activo = 1
+               GROUP BY u.id, u.nombres, u.apellidos
+               ORDER BY promedio_puntaje DESC, intentos_calificados DESC, u.id ASC
+               LIMIT 1"""
+        )
+        filas = json.loads(resultado)
+        if not filas:
+            return json.dumps({
+                "datos_disponibles": False,
+                "motivo": "No hay estudiantes activos con simulacros calificados en la sección.",
+            }, ensure_ascii=False)
+        return json.dumps({"datos_disponibles": True, **filas[0]}, ensure_ascii=False)
+
+    @mcp.tool(description=(
+        "Consulta promedios y cantidades agregadas por área para estudiantes activos "
+        "de la sección del docente autenticado. No devuelve información personal."
+    ))
+    def consultar_rendimiento_por_area(limite: int = 20) -> str:
+        docente()
+        return consultar_datos_seccion(
+            """SELECT a.nombre AS area,
+                      ROUND(AVG(ra.porcentaje), 2) AS promedio_porcentaje,
+                      COUNT(DISTINCT u.id) AS estudiantes_con_resultado,
+                      COUNT(DISTINCT i.id) AS intentos_calificados,
+                      SUM(ra.total_preguntas) AS preguntas_evaluadas,
+                      SUM(ra.aciertos) AS aciertos,
+                      SUM(ra.incorrectas) AS incorrectas,
+                      SUM(ra.en_blanco) AS en_blanco
+               FROM secciones s
+               JOIN usuarios u ON u.seccion_id = s.id AND u.rol = 'estudiante' AND u.activo = 1
+               JOIN intentos i ON i.usuario_id = u.id AND i.tipo = 'simulacro'
+                    AND i.estado IN ('finalizado', 'enviado_auto')
+                    AND i.puntaje_total IS NOT NULL
+               JOIN simulacros sm ON sm.id = i.simulacro_id AND sm.activo = 1
+               JOIN (
+                    SELECT intento_id, area_id,
+                           MAX(total_preguntas) AS total_preguntas,
+                           MAX(aciertos) AS aciertos,
+                           MAX(incorrectas) AS incorrectas,
+                           MAX(en_blanco) AS en_blanco,
+                           MAX(porcentaje) AS porcentaje
+                    FROM resultados_area
+                    GROUP BY intento_id, area_id
+               ) ra ON ra.intento_id = i.id
+               JOIN areas a ON a.id = ra.area_id AND a.activo = 1
+               WHERE s.id = %s AND s.activo = 1
+               GROUP BY a.id, a.nombre
+               ORDER BY promedio_porcentaje ASC, a.nombre ASC
+               LIMIT %s""",
+            (acotar_limite(limite, 20),),
+        )
+
+    @mcp.tool(description=(
+        "Consulta resultados agregados por simulacro para la sección activa del docente: "
+        "fecha, cantidad de intentos y estudiantes con resultado, y puntaje promedio. "
+        "No devuelve nombres ni resultados individuales."
+    ))
+    def consultar_resultados_simulacro(limite: int = 10) -> str:
+        docente()
+        return consultar_datos_seccion(
+            """SELECT s.id AS simulacro_id, s.nombre AS simulacro,
+                      MIN(COALESCE(i.fecha_fin, i.fecha_inicio)) AS fecha_primer_resultado,
+                      MAX(COALESCE(i.fecha_fin, i.fecha_inicio)) AS fecha_ultimo_resultado,
+                      COUNT(DISTINCT i.id) AS intentos_calificados,
+                      COUNT(DISTINCT u.id) AS estudiantes_con_resultado,
+                      ROUND(AVG(i.puntaje_total), 2) AS promedio_puntaje
+               FROM secciones sec
+               JOIN usuarios u ON u.seccion_id = sec.id AND u.rol = 'estudiante' AND u.activo = 1
+               JOIN intentos i ON i.usuario_id = u.id AND i.tipo = 'simulacro'
+                    AND i.estado IN ('finalizado', 'enviado_auto')
+                    AND i.puntaje_total IS NOT NULL
+               JOIN simulacros s ON s.id = i.simulacro_id AND s.activo = 1
+               WHERE sec.id = %s AND sec.activo = 1
+               GROUP BY s.id, s.nombre
+               ORDER BY fecha_ultimo_resultado DESC, s.id DESC
+               LIMIT %s""",
+            (acotar_limite(limite, 20),),
+        )
+
+    @mcp.tool(description=(
+        "Consulta la evolución agregada de puntajes por día en simulacros calificados "
+        "de la sección del docente autenticado. Devuelve las fechas más recientes primero."
+    ))
+    def consultar_evolucion_seccion(limite: int = 10) -> str:
+        docente()
+        return consultar_datos_seccion(
+            """SELECT DATE(COALESCE(i.fecha_fin, i.fecha_inicio)) AS fecha,
+                      COUNT(DISTINCT i.id) AS intentos_calificados,
+                      COUNT(DISTINCT u.id) AS estudiantes_con_resultado,
+                      ROUND(AVG(i.puntaje_total), 2) AS promedio_puntaje
+               FROM secciones s
+               JOIN usuarios u ON u.seccion_id = s.id AND u.rol = 'estudiante' AND u.activo = 1
+               JOIN intentos i ON i.usuario_id = u.id AND i.tipo = 'simulacro'
+                    AND i.estado IN ('finalizado', 'enviado_auto')
+                    AND i.puntaje_total IS NOT NULL
+               JOIN simulacros sm ON sm.id = i.simulacro_id AND sm.activo = 1
+               WHERE s.id = %s AND s.activo = 1
+               GROUP BY DATE(COALESCE(i.fecha_fin, i.fecha_inicio))
+               ORDER BY fecha DESC
+               LIMIT %s""",
+            (acotar_limite(limite, 30),),
+        )
 else:
     raise RuntimeError("Rol no autorizado")
 

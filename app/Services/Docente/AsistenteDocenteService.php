@@ -25,6 +25,22 @@ class AsistenteDocenteService
         }
 
         $resultados = app(ResultadosSeccionService::class);
+
+        // Los conteos exactos se resuelven con Laravel y la BD, sin pedirle
+        // a Gemini que reproduzca una cifra.
+        if ($this->preguntaPorConteoDeEstudiantes($pregunta)) {
+            if (! $resultados->tieneSeccionActiva($docente)) {
+                return 'No encuentro una sección activa asignada a tu cuenta; no puedo consultar el total de alumnos.';
+            }
+
+            $total = $resultados->totalEstudiantes($docente);
+            $nombreSeccion = $docente->seccion?->nombre;
+            $grado = $docente->seccion?->grado;
+            $seccion = trim(($grado ? $grado.' ' : '').($nombreSeccion ?? ''));
+
+            return "En tu sección {$seccion} hay {$total} alumnos activos.";
+        }
+
         $contexto = ['datos_disponibles' => false];
 
         if ($resultados->tieneSeccionActiva($docente)) {
@@ -63,6 +79,12 @@ class AsistenteDocenteService
         return $this->consultar($pregunta, $contexto, $historial);
     }
 
+    private function preguntaPorConteoDeEstudiantes(string $pregunta): bool
+    {
+        return preg_match('/\b(cu[aá]nt[oa]s?|n[uú]mero|total|cantidad)\b/iu', $pregunta) === 1
+            && preg_match('/\b(alumn[oa]s?|estudiantes?)\b/iu', $pregunta) === 1;
+    }
+
     public function consultar(
         string $pregunta,
         array $contexto = [],
@@ -84,11 +106,11 @@ evaluación formativa y reforzamiento académico escolar. Ayudas a planificar
 estrategias, analizar simulacros, detectar áreas que requieren apoyo, crear
 actividades y ejercicios diferenciados y mejorar el rendimiento.
 
-Reglas:
-- Utiliza únicamente los datos proporcionados.
+Reglas estrictas de veracidad:
+- Basa cualquier afirmación sobre esta sección exclusivamente en los datos académicos incluidos abajo. El historial del chat no es evidencia de resultados.
+- Si un dato, métrica o desglose no aparece explícitamente en los datos recibidos, indica que no puedes confirmarlo; nunca lo completes por intuición.
 - Nunca inventes resultados, notas, porcentajes, tendencias ni estadísticas.
-- Si faltan datos suficientes, dilo claramente y limita el análisis a
-  recomendaciones pedagógicas generales.
+- Si faltan datos suficientes, dilo claramente y limita el análisis a recomendaciones pedagógicas generales.
 - Propón acciones concretas y distingue datos observados de sugerencias.
 - Utiliza lenguaje claro y profesional.
 - No solicites datos personales de los estudiantes.

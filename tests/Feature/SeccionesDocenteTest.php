@@ -170,62 +170,49 @@ class SeccionesDocenteTest extends TestCase
             ->assertOk()->assertJsonCount(4, 'data.data');
     }
 
-    public function test_asistente_consulta_gemini_y_conserva_contexto_entre_preguntas(): void
+    public function test_asistente_docente_usa_agente_compartido_y_conserva_sesion(): void
     {
-        Http::fake([
-            'generativelanguage.googleapis.com/*' => Http::response([
-                'candidates' => [[
-                    'content' => ['parts' => [['text' => 'Prueba una actividad guiada en grupos pequeños.']]],
-                ]],
-            ]),
-        ]);
-        config([
-            'services.gemini.key' => 'test-key',
-            'services.gemini.model' => 'gemini-3.8-flash',
-            'services.gemini.url' => 'https://generativelanguage.googleapis.com/v1beta',
-        ]);
+        Http::fake(['agente.test/*' => Http::sequence()
+            ->push(['respuesta' => 'Los resultados disponibles muestran datos agregados.'], 200)
+            ->push(['respuesta' => 'Sugerencia pedagógica: usa una actividad guiada.'], 200)]);
+        config(['asistente.url' => 'http://agente.test/chat', 'asistente.token' => 'test-token']);
 
         $this->actingAs($this->docentes['A'], 'web')->get('/docente')
-            ->assertOk()->assertSee('Asistente IA del docente');
+            ->assertOk()->assertSee('Davis');
 
         $componente = Livewire::actingAs($this->docentes['A'], 'web')
             ->test(PanelDocente::class)
+            ->call('abrirAsistente')
             ->set('pregunta', '¿Cómo refuerzo comprensión lectora?')
             ->call('enviarPregunta')
-            ->assertSee('Prueba una actividad guiada en grupos pequeños.')
+            ->assertSee('Los resultados disponibles muestran datos agregados.')
             ->assertSet('pregunta', '');
 
         $componente->set('pregunta', '¿Puedes darme un ejemplo?')
             ->call('enviarPregunta')
-            ->assertSee('Prueba una actividad guiada en grupos pequeños.');
+            ->assertSee('Sugerencia pedagógica: usa una actividad guiada.');
 
         Http::assertSentCount(2);
-        Http::assertSent(fn ($request) => str_contains($request->url(), '/models/gemini-3.8-flash:generateContent')
-            && str_contains($request['contents'][0]['parts'][0]['text'], '¿Cómo refuerzo comprensión lectora?')
-            && str_contains($request['contents'][0]['parts'][0]['text'], 'resultados_por_area'));
-        Http::assertSent(fn ($request) => count($request['contents']) === 3
-            && $request['contents'][0]['role'] === 'user'
-            && $request['contents'][1]['role'] === 'model'
-            && $request['contents'][2]['role'] === 'user');
+        Http::assertSent(fn ($request) => $request['rol'] === 'docente'
+            && (int) $request['usuario_id'] === $this->docentes['A']->id
+            && $request['mensaje'] === '¿Cómo refuerzo comprensión lectora?'
+            && $request->hasHeader('X-Agente-Token', 'test-token'));
+        $sesiones = Http::recorded()->map(fn ($registro) => $registro[0]['sesion'])->unique();
+        $this->assertCount(1, $sesiones);
     }
 
     public function test_asistente_muestra_error_de_conexion_y_permite_nueva_conversacion(): void
     {
-        Http::fake([
-            'generativelanguage.googleapis.com/*' => Http::failedConnection(),
-        ]);
-        config([
-            'services.gemini.key' => 'test-key',
-            'services.gemini.model' => 'gemini-3.8-flash',
-            'services.gemini.url' => 'https://generativelanguage.googleapis.com/v1beta',
-        ]);
+        Http::fake(['agente.test/*' => Http::failedConnection()]);
+        config(['asistente.url' => 'http://agente.test/chat', 'asistente.token' => 'test-token']);
         RateLimiter::clear('asistente-docente:' . $this->docentes['A']->id);
 
         Livewire::actingAs($this->docentes['A'], 'web')
             ->test(PanelDocente::class)
+            ->call('abrirAsistente')
             ->set('pregunta', 'Dame una estrategia de aprendizaje.')
             ->call('enviarPregunta')
-            ->assertSee('No se pudo conectar con Gemini.')
+            ->assertSee('Davis no está disponible en este momento.')
             ->call('nuevaConversacion')
             ->assertSet('mensajes', [])
             ->assertHasNoErrors();
