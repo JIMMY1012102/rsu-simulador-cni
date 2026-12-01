@@ -7,6 +7,10 @@
         ? $mascotaAsistente
         : 'images/escudo-cni.png';
     $mascotaAsistenteUrl = asset($rutaMascotaAsistente).'?v='.filemtime(public_path($rutaMascotaAsistente));
+    $accionesUrl = $usuarioAsistente?->rol === 'admin' ? [
+        'confirmar' => route('admin.asistente.accion.confirmar', ['accion' => '00000000-0000-0000-0000-000000000000']),
+        'cancelar' => route('admin.asistente.accion.cancelar', ['accion' => '00000000-0000-0000-0000-000000000000']),
+    ] : null;
 @endphp
 <div class="cni-asistente" data-asistente data-habilitado="{{ config('asistente.enabled') ? '1' : '0' }}">
 <style>
@@ -63,6 +67,16 @@
 .cni-asistente__mensaje{max-width:calc(100% - 40px);padding:11px 14px;border:1px solid #e5eaf3;border-radius:6px 17px 17px 17px;background:#fff;color:#263653;box-shadow:0 4px 14px #1d35570a;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.58}
 .cni-asistente__fila--usuario .cni-asistente__mensaje{max-width:86%;border-color:#cfe0ff;border-radius:17px 6px 17px 17px;background:linear-gradient(135deg,#eaf2ff,#f0f6ff);color:#1d4789}
 .cni-asistente__mensaje--error{border-color:#f5d2d2;background:#fff7f7;color:#9b2525}
+.cni-asistente__accion{border:1px solid #cfe0ff;border-radius:14px;background:#f5f9ff;padding:12px;color:#263653}
+.cni-asistente__accion h4{margin:0 0 9px;font-size:14px}
+.cni-asistente__accion dl{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;margin:0 0 12px;font-size:12px}
+.cni-asistente__accion dt{font-weight:700}.cni-asistente__accion dd{margin:0;overflow-wrap:anywhere}
+.cni-asistente__accion-botones{display:flex;gap:8px}
+.cni-asistente__accion button{border:1px solid #cbd5e1;border-radius:9px;padding:8px 12px;background:#fff;color:#334155;font:inherit;cursor:pointer}
+.cni-asistente__accion .cni-asistente__accion-confirmar{border-color:var(--cni-blue);background:var(--cni-blue);color:#fff}
+.cni-asistente__accion button:disabled{opacity:.55;cursor:wait}
+.cni-asistente__accion-resultado{margin:10px 0 0;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.cni-asistente__accion-resultado--error{color:#9b2525}
 .cni-asistente__consultando{display:flex;align-items:center;gap:9px;color:#71809a;font-size:12px}
 .cni-asistente__puntos{display:flex;gap:4px;padding:13px 15px;border:1px solid #e5eaf3;border-radius:6px 17px 17px 17px;background:#fff}
 .cni-asistente__puntos i{width:6px;height:6px;border-radius:50%;background:#5790e8;animation:cni-dot 1s infinite ease-in-out}
@@ -123,7 +137,9 @@
     const input = form.querySelector('input');
     const send = form.querySelector('button');
     const mascotUrl = @json($mascotaAsistenteUrl);
+    const accionesUrl = @json($accionesUrl);
     const session = window.crypto?.randomUUID ? crypto.randomUUID() : String(Date.now());
+    const headers = () => ({'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || @json(csrf_token())});
     const scrollBottom = () => { messages.scrollTop = messages.scrollHeight; };
     const add = (value, kind = 'bot') => {
         const row = document.createElement('div');
@@ -144,6 +160,55 @@
         messages.appendChild(row);
         scrollBottom();
         return row;
+    };
+    const addAccion = accion => {
+        if (!accionesUrl || accion?.tipo !== 'crear_alumno') return;
+        const card = document.createElement('div');
+        card.className = 'cni-asistente__accion';
+        const title = document.createElement('h4');
+        title.textContent = 'Confirmar registro de alumno';
+        card.appendChild(title);
+        const details = document.createElement('dl');
+        [['DNI', 'dni'], ['Apellidos', 'apellidos'], ['Nombres', 'nombres'], ['Grado', 'grado'], ['Sección', 'seccion']].forEach(([label, key]) => {
+            const term = document.createElement('dt');
+            term.textContent = label;
+            const value = document.createElement('dd');
+            value.textContent = String(accion.datos?.[key] ?? '');
+            details.append(term, value);
+        });
+        card.appendChild(details);
+        const buttons = document.createElement('div');
+        buttons.className = 'cni-asistente__accion-botones';
+        const confirm = document.createElement('button');
+        confirm.type = 'button';
+        confirm.className = 'cni-asistente__accion-confirmar';
+        confirm.textContent = 'Confirmar';
+        const cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.textContent = 'Cancelar';
+        buttons.append(confirm, cancel);
+        card.appendChild(buttons);
+        const ejecutar = async operacion => {
+            confirm.disabled = cancel.disabled = true;
+            const resultado = document.createElement('p');
+            resultado.className = 'cni-asistente__accion-resultado';
+            try {
+                const url = accionesUrl[operacion].replace('00000000-0000-0000-0000-000000000000', encodeURIComponent(accion.id));
+                const response = await fetch(url, {method: 'POST', headers: headers()});
+                const data = await response.json();
+                resultado.textContent = data.mensaje || 'No se pudo completar la acción.';
+                if (!response.ok) resultado.classList.add('cni-asistente__accion-resultado--error');
+            } catch (_) {
+                resultado.textContent = 'No se pudo completar la acción. Inténtalo de nuevo.';
+                resultado.classList.add('cni-asistente__accion-resultado--error');
+            }
+            buttons.replaceWith(resultado);
+            scrollBottom();
+        };
+        confirm.addEventListener('click', () => ejecutar('confirmar', confirm));
+        cancel.addEventListener('click', () => ejecutar('cancelar', cancel));
+        messages.appendChild(card);
+        scrollBottom();
     };
     const toggle = visible => {
         root.classList.toggle('is-abierto', visible);
@@ -175,13 +240,14 @@
         try {
             const response = await fetch(@json(route('asistente.chat')), {
                 method: 'POST',
-                headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || @json(csrf_token())},
+                headers: headers(),
                 body: JSON.stringify({mensaje, sesion: session})
             });
             const data = await response.json();
             waiting.remove();
             if (!response.ok) throw new Error(data.message || 'No se pudo procesar tu consulta.');
             add(data.respuesta || 'El asistente no está disponible en este momento.');
+            if (data.accion) addAccion(data.accion);
         } catch (_) {
             waiting.remove();
             add('No pude conectarme en este momento. Inténtalo nuevamente en un minuto.', 'error');

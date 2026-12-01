@@ -1,5 +1,5 @@
 """Puente FastAPI para Gemini y las herramientas MCP."""
-import asyncio, hmac, os, sys, traceback
+import asyncio, hmac, json, os, sys, traceback
 from contextlib import AsyncExitStack
 from pathlib import Path
 from dotenv import load_dotenv
@@ -9,6 +9,8 @@ from google.genai import errors, types
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from pydantic import BaseModel, Field
+# Solo proponer_alumno del Super_Admin puede producir una acción.
+from acciones import extraer_accion
 
 load_dotenv(Path(__file__).with_name(".env"))
 app=FastAPI(title="Agente IA CNI")
@@ -90,13 +92,16 @@ async def chat(datos: Solicitud, x_agente_token: str|None=Header(default=None)):
             contenido=[types.Content(role=m["role"],parts=[types.Part.from_text(text=p["text"]) for p in m["parts"]]) for m in historial]
             configuracion=types.GenerateContentConfig(system_instruction=instrucciones,tools=[herramienta_mcp],temperature=0.2)
             respuesta=await asyncio.to_thread(generar_con_respaldo,cliente,contenido,configuracion)
+            accion=None
             for _ in range(5):
                 llamadas=[p.function_call for p in (respuesta.candidates[0].content.parts if respuesta.candidates else []) if p.function_call]
                 if not llamadas: break
                 partes=[]
                 for llamada in llamadas:
                     resultado=await sesion_mcp.call_tool(llamada.name,llamada.args or {})
-                    partes.append(types.Part.from_function_response(name=llamada.name,response={"resultado":"\n".join(c.text for c in resultado.content if hasattr(c,"text"))}))
+                    texto_herramienta="\n".join(c.text for c in resultado.content if hasattr(c,"text"))
+                    accion=extraer_accion(llamada.name,texto_herramienta,datos.rol) or accion
+                    partes.append(types.Part.from_function_response(name=llamada.name,response={"resultado":texto_herramienta}))
                 contenido.extend([respuesta.candidates[0].content,types.Content(role="user",parts=partes)])
                 respuesta=await asyncio.to_thread(generar_con_respaldo,cliente,contenido,configuracion)
             texto=respuesta.text or "No pude completar la consulta. Inténtalo nuevamente."
@@ -104,7 +109,7 @@ async def chat(datos: Solicitud, x_agente_token: str|None=Header(default=None)):
         historiales.pop(clave,None)
         historiales[clave]=recortar(historial)
         while len(historiales)>MAX_SESIONES: historiales.pop(next(iter(historiales)))
-        return {"respuesta":texto}
+        return {"respuesta":texto,"accion":accion} if accion else {"respuesta":texto}
     except Exception:
         print("Error del agente; traceback completo:", flush=True)
         traceback.print_exc()

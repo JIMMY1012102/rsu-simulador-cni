@@ -12,6 +12,7 @@ from mcp.server.fastmcp import FastMCP
 
 # El servidor se ejecuta como script desde agente/, por eso la importación es local.
 from guias import buscar_guia
+from acciones import TIPO_CREAR_ALUMNO, normalizar_alumno
 
 load_dotenv(Path(__file__).with_name(".env"))
 mcp = FastMCP("Simulador CNI")
@@ -260,6 +261,44 @@ elif ROL == "admin":
         """Devuelve la guía como JSON; el contenido vive en guias_admin.json."""
         admin()
         return json.dumps(buscar_guia(str(proceso or "")[:300]), ensure_ascii=False)
+
+    @mcp.tool(description=(
+        "Prepara el registro de UN alumno nuevo para que el administrador lo confirme en el chat. "
+        "Requiere dni (8 dígitos), apellidos, nombres, grado y seccion de una sección activa. "
+        "No crea nada: devuelve una propuesta y la creación ocurre solo si el administrador pulsa Confirmar. "
+        "Para varios alumnos usa la importación por Excel (guia_proceso)."
+    ))
+    def proponer_alumno(dni: str, apellidos: str, nombres: str, grado: str, seccion: str) -> str:
+        """Valida en modo lectura y devuelve una propuesta; Laravel revalida al confirmar."""
+        admin()
+        datos, error = normalizar_alumno(dni, apellidos, nombres, grado, seccion)
+        if error:
+            return json.dumps({"error": error}, ensure_ascii=False)
+        seccion_activa = json.loads(consultar(
+            "SELECT id FROM secciones WHERE grado=%s AND nombre=%s AND activo=1 LIMIT 1",
+            (datos["grado"], datos["seccion"]),
+        ))
+        if not seccion_activa:
+            disponibles = json.loads(consultar(
+                "SELECT grado, nombre AS seccion FROM secciones WHERE activo=1 ORDER BY grado, nombre LIMIT 50"
+            ))
+            return json.dumps({
+                "error": "El grado y la sección no corresponden a una sección activa.",
+                "secciones_activas": disponibles,
+            }, ensure_ascii=False)
+        duplicado = json.loads(consultar(
+            "SELECT id FROM usuarios WHERE rol='estudiante' AND seccion_id=%s "
+            "AND LOWER(nombres)=LOWER(%s) AND LOWER(apellidos)=LOWER(%s) LIMIT 1",
+            (seccion_activa[0]["id"], datos["nombres"], datos["apellidos"]),
+        ))
+        if duplicado:
+            return json.dumps({
+                "error": "Ya hay un alumno con los mismos nombres y apellidos en esa sección."
+            }, ensure_ascii=False)
+        return json.dumps({
+            "propuesta": {"tipo": TIPO_CREAR_ALUMNO, "datos": datos},
+            "mensaje": "Propuesta lista. El administrador debe pulsar «Confirmar» en la tarjeta del chat.",
+        }, ensure_ascii=False)
 
     @mcp.tool(description=(
         "Panel ejecutivo del superadministrador: concentra usuarios activos/inactivos por rol, "

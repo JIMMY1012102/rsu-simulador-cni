@@ -40,7 +40,7 @@ El Super_Admin dispone de herramientas MCP de supervisión y diagnóstico, todas
 - Simulacros: `simulacros_operativos`, `detalle_simulacro`, `simulacros_recientes`.
 - Guía de procesos del panel: `guia_proceso` (contenido en `agente/guias_admin.json`).
 
-El guard MCP verifica tanto el rol `admin` como que el ID autenticado corresponda a la cuenta única `Super_Admin`. No consulta contraseñas, hashes, tokens ni claves API. Para el inventario de parámetros y preguntas de uso, consulta `agente/GUIA-SUPERADMIN.md`. Las operaciones de escritura continúan exclusivamente en el panel Laravel `/administracion`.
+El guard MCP verifica tanto el rol `admin` como que el ID autenticado corresponda a la cuenta única `Super_Admin`. No consulta contraseñas, hashes, tokens ni claves API. Para el inventario de parámetros y preguntas de uso, consulta `agente/GUIA-SUPERADMIN.md`. Las operaciones de escritura continúan exclusivamente en el panel Laravel `/administracion`, salvo el registro individual de alumnos, que el agente solo propone y Laravel ejecuta cuando el administrador pulsa Confirmar en el chat.
 
 ## Asistente docente
 
