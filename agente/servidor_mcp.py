@@ -12,7 +12,7 @@ from mcp.server.fastmcp import FastMCP
 
 # El servidor se ejecuta como script desde agente/, por eso la importación es local.
 from guias import buscar_guia
-from acciones import TIPO_CREAR_ALUMNO, normalizar_alumno
+from acciones import TIPO_CREAR_ALUMNOS, parsear_alumnos
 
 load_dotenv(Path(__file__).with_name(".env"))
 mcp = FastMCP("Simulador CNI")
@@ -263,41 +263,47 @@ elif ROL == "admin":
         return json.dumps(buscar_guia(str(proceso or "")[:300]), ensure_ascii=False)
 
     @mcp.tool(description=(
-        "Prepara el registro de UN alumno nuevo para que el administrador lo confirme en el chat. "
-        "Requiere dni (8 dígitos), apellidos, nombres, grado y seccion de una sección activa. "
-        "No crea nada: devuelve una propuesta y la creación ocurre solo si el administrador pulsa Confirmar. "
-        "Para varios alumnos usa la importación por Excel (guia_proceso)."
+        "Prepara el registro de 1 a 7 alumnos nuevos para que el administrador los confirme en el chat. "
+        "'alumnos' es texto con UNA LÍNEA POR ALUMNO en este orden: DNI; apellidos; nombres; grado; sección "
+        "(separados por punto y coma, por ejemplo: 77687862; Huaman Huarcaya; Melisa; 5to; A). "
+        "El grado y la sección deben ser de una sección activa. No crea nada: devuelve una propuesta y la "
+        "creación ocurre solo si el administrador pulsa Confirmar. Para más de 7 alumnos usa la importación "
+        "por Excel (guia_proceso)."
     ))
-    def proponer_alumno(dni: str, apellidos: str, nombres: str, grado: str, seccion: str) -> str:
-        """Valida en modo lectura y devuelve una propuesta; Laravel revalida al confirmar."""
+    def proponer_alumnos(alumnos: str) -> str:
+        """Valida en modo lectura; si un alumno falla no hay propuesta (todo o nada, como el Excel)."""
         admin()
-        datos, error = normalizar_alumno(dni, apellidos, nombres, grado, seccion)
-        if error:
-            return json.dumps({"error": error}, ensure_ascii=False)
-        seccion_activa = json.loads(consultar(
-            "SELECT id FROM secciones WHERE grado=%s AND nombre=%s AND activo=1 LIMIT 1",
-            (datos["grado"], datos["seccion"]),
-        ))
-        if not seccion_activa:
-            disponibles = json.loads(consultar(
-                "SELECT grado, nombre AS seccion FROM secciones WHERE activo=1 ORDER BY grado, nombre LIMIT 50"
+        lista, errores = parsear_alumnos(alumnos)
+        secciones = {}  # Evita repetir consultas cuando varias filas comparten sección.
+        seccion_invalida = False
+        for numero, datos in lista:
+            clave = (datos["grado"], datos["seccion"])
+            if clave not in secciones:
+                fila = json.loads(consultar(
+                    "SELECT id FROM secciones WHERE grado=%s AND nombre=%s AND activo=1 LIMIT 1", clave,
+                ))
+                secciones[clave] = fila[0]["id"] if fila else None
+            if secciones[clave] is None:
+                seccion_invalida = True
+                errores.append(f"Alumno {numero}: el grado y la sección no corresponden a una sección activa.")
+                continue
+            duplicado = json.loads(consultar(
+                "SELECT id FROM usuarios WHERE rol='estudiante' AND seccion_id=%s "
+                "AND LOWER(nombres)=LOWER(%s) AND LOWER(apellidos)=LOWER(%s) LIMIT 1",
+                (secciones[clave], datos["nombres"], datos["apellidos"]),
             ))
-            return json.dumps({
-                "error": "El grado y la sección no corresponden a una sección activa.",
-                "secciones_activas": disponibles,
-            }, ensure_ascii=False)
-        duplicado = json.loads(consultar(
-            "SELECT id FROM usuarios WHERE rol='estudiante' AND seccion_id=%s "
-            "AND LOWER(nombres)=LOWER(%s) AND LOWER(apellidos)=LOWER(%s) LIMIT 1",
-            (seccion_activa[0]["id"], datos["nombres"], datos["apellidos"]),
-        ))
-        if duplicado:
-            return json.dumps({
-                "error": "Ya hay un alumno con los mismos nombres y apellidos en esa sección."
-            }, ensure_ascii=False)
+            if duplicado:
+                errores.append(f"Alumno {numero}: ya hay un alumno con los mismos nombres y apellidos en esa sección.")
+        if errores:
+            respuesta = {"errores": errores}
+            if seccion_invalida:
+                respuesta["secciones_activas"] = json.loads(consultar(
+                    "SELECT grado, nombre AS seccion FROM secciones WHERE activo=1 ORDER BY grado, nombre LIMIT 50"
+                ))
+            return json.dumps(respuesta, ensure_ascii=False)
         return json.dumps({
-            "propuesta": {"tipo": TIPO_CREAR_ALUMNO, "datos": datos},
-            "mensaje": "Propuesta lista. El administrador debe pulsar «Confirmar» en la tarjeta del chat.",
+            "propuesta": {"tipo": TIPO_CREAR_ALUMNOS, "datos": [datos for _, datos in lista]},
+            "mensaje": "Propuesta lista. El administrador debe revisar la tabla y pulsar «Confirmar» en la tarjeta del chat.",
         }, ensure_ascii=False)
 
     @mcp.tool(description=(
