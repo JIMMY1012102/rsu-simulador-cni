@@ -4,7 +4,10 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 
 class AsistenteController extends Controller
 {
@@ -37,7 +40,12 @@ class AsistenteController extends Controller
             if (!$respuesta->successful()) {
                 return response()->json(['respuesta' => 'El asistente no está disponible en este momento. Intente de nuevo en un minuto.'], 503);
             }
-            return response()->json(['respuesta' => (string) $respuesta->json('respuesta', 'No pude generar una respuesta.')]);
+            $cuerpo = ['respuesta' => (string) $respuesta->json('respuesta', 'No pude generar una respuesta.')];
+            $accion = $this->guardarAccionPendiente($request, $respuesta->json('accion'));
+            if ($accion !== null) {
+                $cuerpo['accion'] = $accion;
+            }
+            return response()->json($cuerpo);
         } catch (ConnectionException $exception) {
             report($exception);
             return response()->json(['respuesta' => 'El asistente no está disponible en este momento. Intente de nuevo en un minuto.'], 503);
@@ -45,5 +53,35 @@ class AsistenteController extends Controller
             report($exception);
             return response()->json(['respuesta' => 'El asistente no está disponible en este momento. Intente de nuevo en un minuto.'], 503);
         }
+    }
+
+    /** La propuesta del agente no se ejecuta: se valida su forma, se guarda en la sesión del administrador para un solo uso y se confirma en otra petición. */
+    private function guardarAccionPendiente(Request $request, mixed $accion): ?array
+    {
+        if ($request->user('web')?->rol !== 'admin' || !is_array($accion)) {
+            return null;
+        }
+        $validacion = Validator::make($accion, [
+            'tipo' => ['required', 'in:crear_alumno'],
+            'datos.dni' => ['required', 'string', 'regex:/^[0-9]{8}$/D'],
+            'datos.apellidos' => ['required', 'string', 'max:100'],
+            'datos.nombres' => ['required', 'string', 'max:100'],
+            'datos.grado' => ['required', 'string', 'max:20'],
+            'datos.seccion' => ['required', 'string', 'max:10'],
+        ]);
+        if ($validacion->fails()) {
+            return null;
+        }
+
+        $id = (string) Str::uuid();
+        $datos = Arr::only($accion['datos'], ['dni', 'apellidos', 'nombres', 'grado', 'seccion']);
+        $request->session()->forget('asistente.acciones');
+        $request->session()->put("asistente.acciones.$id", [
+            'tipo' => 'crear_alumno',
+            'datos' => $datos,
+            'vence' => now()->addMinutes(10)->timestamp,
+        ]);
+
+        return ['id' => $id, 'tipo' => 'crear_alumno', 'datos' => $datos];
     }
 }

@@ -60,6 +60,9 @@ Route::middleware(['auth:web', EnsureActiveUser::class, SoloAdministrador::class
         Route::get('/alumnos/plantilla', [\App\Http\Controllers\Admin\AlumnosImportacionController::class, 'plantilla'])->name('alumnos.plantilla');
         Route::post('/alumnos/validar', [\App\Http\Controllers\Admin\AlumnosImportacionController::class, 'validar'])->middleware('throttle:6,1')->name('alumnos.validar');
         Route::post('/alumnos/importar', [\App\Http\Controllers\Admin\AlumnosImportacionController::class, 'cargar'])->middleware('throttle:6,1')->name('alumnos.cargar');
+        // Confirmación humana de acciones propuestas por el asistente (un solo uso, 10 min).
+        Route::post('/asistente/acciones/{accion}/confirmar', [\App\Http\Controllers\Admin\AsistenteAccionController::class, 'confirmar'])->whereUuid('accion')->middleware('throttle:10,1')->name('asistente.accion.confirmar');
+        Route::post('/asistente/acciones/{accion}/cancelar', [\App\Http\Controllers\Admin\AsistenteAccionController::class, 'cancelar'])->whereUuid('accion')->name('asistente.accion.cancelar');
         Route::get('/subtemas', [BancoGestionController::class, 'subtemas'])->name('subtemas.index');
         Route::get('/importar-excel', [BancoGestionController::class, 'importar'])->name('importar.index');
         Route::get('/importar-excel/plantilla', [BancoGestionController::class, 'plantilla'])->name('importar.plantilla');
