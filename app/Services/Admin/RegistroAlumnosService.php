@@ -6,8 +6,8 @@ use App\Models\Seccion;
 use App\Models\Usuario;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Str;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /** Reglas únicas para crear alumnos; las usan la importación por Excel y la confirmación desde el asistente. */
@@ -33,6 +33,7 @@ class RegistroAlumnosService
             }
             $parte = static function (string $valor): string {
                 $primero = preg_split('/\s+/u', trim($valor))[0] ?? '';
+
                 return ucfirst(strtolower(preg_replace('/[^a-zA-Z]/', '', Str::ascii($primero))));
             };
             $nombre = $parte($fila['nombres']);
@@ -50,7 +51,7 @@ class RegistroAlumnosService
             $vistos[strtolower($usuario)] = true;
             $fila['usuario'] = $usuario;
             $seccion = Seccion::where('grado', $fila['grado'])->where('nombre', $fila['seccion'])->where('activo', true)->first();
-            if (!$seccion) {
+            if (! $seccion) {
                 $errores[] = 'Fila '.$fila['fila'].': grado y sección no corresponden a una sección activa. Revisa la lista disponible.';
             }
             $fila['seccion_id'] = $seccion?->id;
@@ -68,6 +69,7 @@ class RegistroAlumnosService
         if ($errores) {
             throw ValidationException::withMessages(['archivo' => array_slice($errores, 0, 30)]);
         }
+
         return $filas;
     }
 
@@ -86,6 +88,7 @@ class RegistroAlumnosService
                     'seccion_id' => $fila['seccion_id'], 'rol' => 'estudiante', 'activo' => true,
                 ]);
             }
+
             return count($filas);
         });
     }

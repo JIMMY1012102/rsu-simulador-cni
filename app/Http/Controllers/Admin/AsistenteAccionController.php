@@ -7,6 +7,7 @@ use App\Services\Admin\RegistroAlumnosService;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 
 /** Consume una propuesta de sesión una sola vez y vuelve a validar todos los datos antes de crear al alumno. */
@@ -15,7 +16,7 @@ class AsistenteAccionController extends Controller
     public function confirmar(Request $request, string $accion, RegistroAlumnosService $registro): JsonResponse
     {
         $pendiente = $request->session()->pull("asistente.acciones.$accion");
-        if (!$pendiente || ($pendiente['vence'] ?? 0) < now()->timestamp) {
+        if (! $pendiente || ($pendiente['vence'] ?? 0) < now()->timestamp) {
             return response()->json(['mensaje' => 'La propuesta venció o ya se usó. Pídela de nuevo al asistente.'], 422);
         }
 
@@ -25,7 +26,7 @@ class AsistenteAccionController extends Controller
         } catch (ValidationException $e) {
             $mensajes = array_map(
                 fn (string $mensaje) => preg_replace('/^Fila 1: /', '', $mensaje),
-                \Illuminate\Support\Arr::flatten($e->errors()),
+                Arr::flatten($e->errors()),
             );
 
             return response()->json(['mensaje' => implode(' ', $mensajes)], 422);

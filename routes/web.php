@@ -1,22 +1,25 @@
 <?php
 
-use App\Http\Controllers\SessionController;
-use App\Http\Controllers\AsistenteController;
-use App\Http\Controllers\Admin\BancoPreguntasController;
-use App\Http\Controllers\Admin\VaciarBancoPreguntasController;
+use App\Http\Controllers\Admin\AlumnosImportacionController;
+use App\Http\Controllers\Admin\AsistenteAccionController;
 use App\Http\Controllers\Admin\BancoGestionController;
+use App\Http\Controllers\Admin\BancoPreguntasController;
 use App\Http\Controllers\Admin\CatalogoController;
-use App\Http\Middleware\SoloAdministrador;
-use App\Http\Controllers\ExamenController;
-use App\Http\Controllers\Alumno\OrientacionController;
+use App\Http\Controllers\Admin\VaciarBancoPreguntasController;
 use App\Http\Controllers\Alumno\AcademiasController;
+use App\Http\Controllers\Alumno\OrientacionController;
+use App\Http\Controllers\AsistenteController;
+use App\Http\Controllers\Docente\ExportarCalificacionesController;
+use App\Http\Controllers\ExamenController;
+use App\Http\Controllers\SessionController;
 use App\Http\Middleware\EnsureActiveUser;
-use App\Http\Middleware\RedirigirPanelEstudiante;
 use App\Http\Middleware\FeatureAlumnoAreas;
-use App\Livewire\Panel;
-use App\Livewire\Examen;
-use App\Livewire\Docente\PanelDocente;
+use App\Http\Middleware\RedirigirPanelEstudiante;
+use App\Http\Middleware\SoloAdministrador;
 use App\Livewire\Docente\CalificacionesSalon;
+use App\Livewire\Docente\PanelDocente;
+use App\Livewire\Examen;
+use App\Livewire\Panel;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'welcome')->name('inicio');
@@ -56,13 +59,13 @@ require __DIR__.'/alumno-humanidades.php';
 Route::middleware(['auth:web', EnsureActiveUser::class, SoloAdministrador::class])
     ->prefix('administracion')->name('admin.')->group(function () {
         Route::get('/', fn () => redirect()->route('admin.subtemas.index'))->name('inicio');
-        Route::get('/alumnos', [\App\Http\Controllers\Admin\AlumnosImportacionController::class, 'index'])->name('alumnos.index');
-        Route::get('/alumnos/plantilla', [\App\Http\Controllers\Admin\AlumnosImportacionController::class, 'plantilla'])->name('alumnos.plantilla');
-        Route::post('/alumnos/validar', [\App\Http\Controllers\Admin\AlumnosImportacionController::class, 'validar'])->middleware('throttle:6,1')->name('alumnos.validar');
-        Route::post('/alumnos/importar', [\App\Http\Controllers\Admin\AlumnosImportacionController::class, 'cargar'])->middleware('throttle:6,1')->name('alumnos.cargar');
+        Route::get('/alumnos', [AlumnosImportacionController::class, 'index'])->name('alumnos.index');
+        Route::get('/alumnos/plantilla', [AlumnosImportacionController::class, 'plantilla'])->name('alumnos.plantilla');
+        Route::post('/alumnos/validar', [AlumnosImportacionController::class, 'validar'])->middleware('throttle:6,1')->name('alumnos.validar');
+        Route::post('/alumnos/importar', [AlumnosImportacionController::class, 'cargar'])->middleware('throttle:6,1')->name('alumnos.cargar');
         // Confirmación humana de acciones propuestas por el asistente (un solo uso, 10 min).
-        Route::post('/asistente/acciones/{accion}/confirmar', [\App\Http\Controllers\Admin\AsistenteAccionController::class, 'confirmar'])->whereUuid('accion')->middleware('throttle:10,1')->name('asistente.accion.confirmar');
-        Route::post('/asistente/acciones/{accion}/cancelar', [\App\Http\Controllers\Admin\AsistenteAccionController::class, 'cancelar'])->whereUuid('accion')->name('asistente.accion.cancelar');
+        Route::post('/asistente/acciones/{accion}/confirmar', [AsistenteAccionController::class, 'confirmar'])->whereUuid('accion')->middleware('throttle:10,1')->name('asistente.accion.confirmar');
+        Route::post('/asistente/acciones/{accion}/cancelar', [AsistenteAccionController::class, 'cancelar'])->whereUuid('accion')->name('asistente.accion.cancelar');
         Route::get('/subtemas', [BancoGestionController::class, 'subtemas'])->name('subtemas.index');
         Route::get('/importar-excel', [BancoGestionController::class, 'importar'])->name('importar.index');
         Route::get('/importar-excel/plantilla', [BancoGestionController::class, 'plantilla'])->name('importar.plantilla');
@@ -93,7 +96,7 @@ Route::get('/docente/calificaciones', CalificacionesSalon::class)
     ->middleware(['auth:web', EnsureActiveUser::class])->name('docente.calificaciones');
 
 // Exportación de calificaciones limitada a la sección del docente autenticado.
-Route::get('/docente/exportar', \App\Http\Controllers\Docente\ExportarCalificacionesController::class)
+Route::get('/docente/exportar', ExportarCalificacionesController::class)
     ->middleware(['auth:web', EnsureActiveUser::class])
     ->name('docente.exportar');
 
@@ -125,7 +128,6 @@ if (app()->environment('local')) {
         ]);
     });
 }
-
 
 // Chat protegido: rol e identidad proceden de la sesión autenticada.
 Route::post('/asistente/chat', AsistenteController::class)->middleware(['auth:web', EnsureActiveUser::class, 'throttle:20,1'])->name('asistente.chat');

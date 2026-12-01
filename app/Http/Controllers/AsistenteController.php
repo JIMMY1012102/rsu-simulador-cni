@@ -21,7 +21,7 @@ class AsistenteController extends Controller
             'sesion' => ['nullable', 'string', 'max:120'],
         ]);
 
-        if (!config('asistente.enabled')) {
+        if (! config('asistente.enabled')) {
             return response()->json([
                 'respuesta' => 'El asistente está desactivado en este momento. Inténtelo nuevamente más tarde.',
             ], 503);
@@ -37,7 +37,7 @@ class AsistenteController extends Controller
                     'rol' => $usuario->rol,
                     'usuario_id' => (int) $usuario->id,
                 ]);
-            if (!$respuesta->successful()) {
+            if (! $respuesta->successful()) {
                 return response()->json(['respuesta' => 'El asistente no está disponible en este momento. Intente de nuevo en un minuto.'], 503);
             }
             $cuerpo = ['respuesta' => (string) $respuesta->json('respuesta', 'No pude generar una respuesta.')];
@@ -45,12 +45,15 @@ class AsistenteController extends Controller
             if ($accion !== null) {
                 $cuerpo['accion'] = $accion;
             }
+
             return response()->json($cuerpo);
         } catch (ConnectionException $exception) {
             report($exception);
+
             return response()->json(['respuesta' => 'El asistente no está disponible en este momento. Intente de nuevo en un minuto.'], 503);
         } catch (\Throwable $exception) {
             report($exception);
+
             return response()->json(['respuesta' => 'El asistente no está disponible en este momento. Intente de nuevo en un minuto.'], 503);
         }
     }
@@ -58,7 +61,7 @@ class AsistenteController extends Controller
     /** La propuesta del agente no se ejecuta: se valida su forma, se guarda en la sesión del administrador para un solo uso y se confirma en otra petición. */
     private function guardarAccionPendiente(Request $request, mixed $accion): ?array
     {
-        if ($request->user('web')?->rol !== 'admin' || !is_array($accion)) {
+        if ($request->user('web')?->rol !== 'admin' || ! is_array($accion)) {
             return null;
         }
         $validacion = Validator::make($accion, [

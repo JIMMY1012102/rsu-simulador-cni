@@ -7,6 +7,10 @@
         ? $mascotaAsistente
         : 'images/escudo-cni.png';
     $mascotaAsistenteUrl = asset($rutaMascotaAsistente).'?v='.filemtime(public_path($rutaMascotaAsistente));
+    $accionesUrl = $usuarioAsistente?->rol === 'admin' ? [
+        'confirmar' => route('admin.asistente.accion.confirmar', ['accion' => '00000000-0000-0000-0000-000000000000']),
+        'cancelar' => route('admin.asistente.accion.cancelar', ['accion' => '00000000-0000-0000-0000-000000000000']),
+    ] : null;
 @endphp
 <div class="cni-asistente" data-asistente data-habilitado="{{ config('asistente.enabled') ? '1' : '0' }}">
 <style>
@@ -133,10 +137,7 @@
     const input = form.querySelector('input');
     const send = form.querySelector('button');
     const mascotUrl = @json($mascotaAsistenteUrl);
-    const accionesUrl = @json($usuarioAsistente?->rol === 'admin' ? [
-        'confirmar' => route('admin.asistente.accion.confirmar', ['accion' => '00000000-0000-0000-0000-000000000000']),
-        'cancelar' => route('admin.asistente.accion.cancelar', ['accion' => '00000000-0000-0000-0000-000000000000']),
-    ] : null);
+    const accionesUrl = @json($accionesUrl);
     const session = window.crypto?.randomUUID ? crypto.randomUUID() : String(Date.now());
     const headers = () => ({'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || @json(csrf_token())});
     const scrollBottom = () => { messages.scrollTop = messages.scrollHeight; };

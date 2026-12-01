@@ -61,7 +61,7 @@ class AsistenteRegistroAlumnoTest extends TestCase
     {
         $this->obtenerPropuesta($this->usuario('estudiante'));
 
-        $this->assertSessionMissing('asistente.acciones');
+        $this->assertFalse(session()->has('asistente.acciones'));
         $this->assertArrayNotHasKey('accion', session()->all());
     }
 
@@ -75,7 +75,7 @@ class AsistenteRegistroAlumnoTest extends TestCase
             Http::fake(['agente.test/*' => Http::response(['respuesta' => 'Respuesta.', 'accion' => $accion], 200)]);
             $this->actingAs($admin, 'web')->postJson('/asistente/chat', ['mensaje' => 'Registra un alumno'])
                 ->assertOk()->assertJsonMissingPath('accion');
-            $this->assertSessionMissing('asistente.acciones');
+            $this->assertFalse(session()->has('asistente.acciones'));
         }
     }
 

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Seccion;
 use App\Models\Usuario;
 use App\Services\Admin\RegistroAlumnosService;
 use App\Services\LectorAlumnosExcel;
@@ -19,6 +20,7 @@ class AlumnosImportacionController extends Controller
     {
         $secciones = Seccion::where('activo', true)->orderBy('grado')->orderBy('nombre')->get();
         $alumnos = Usuario::with('seccion')->where('rol', 'estudiante')->orderBy('apellidos')->orderBy('nombres')->paginate(30);
+
         return view('admin.alumnos', compact('secciones', 'alumnos'));
     }
 
@@ -29,7 +31,7 @@ class AlumnosImportacionController extends Controller
         ])->deleteFileAfterSend(true);
     }
 
-    private function revisar(Request $request, LectorAlumnosService $registro, LectorAlumnosExcel $lector): array
+    private function revisar(Request $request, RegistroAlumnosService $registro, LectorAlumnosExcel $lector): array
     {
         $request->validate(['archivo' => ['required', 'file', 'mimes:xlsx', 'extensions:xlsx', 'max:5120']]);
         try {
@@ -37,12 +39,14 @@ class AlumnosImportacionController extends Controller
         } catch (Throwable $e) {
             throw ValidationException::withMessages(['archivo' => $e instanceof \RuntimeException ? $e->getMessage() : 'Revisa la estructura y la hoja Alumnos del Excel.']);
         }
+
         return $registro->preparar($filas);
     }
 
     public function validar(Request $request, LectorAlumnosExcel $lector, RegistroAlumnosService $registro)
     {
         $filas = $this->revisar($request, $registro, $lector);
+
         return response()->json([
             'total' => count($filas),
             'usuarios' => array_map(fn ($fila) => ['nombres' => $fila['nombres'], 'apellidos' => $fila['apellidos'], 'usuario' => $fila['usuario']], $filas),
@@ -68,7 +72,7 @@ class AlumnosImportacionController extends Controller
         } catch (Throwable $e) {
             $valido = false;
         }
-        if (!$valido) {
+        if (! $valido) {
             throw ValidationException::withMessages(['archivo' => 'Valida el archivo seleccionado antes de confirmar la importación.']);
         }
         try {
@@ -77,12 +81,14 @@ class AlumnosImportacionController extends Controller
                 if (($token['usuarios'] ?? []) !== array_column($filas, 'usuario')) {
                     throw ValidationException::withMessages(['archivo' => 'Los usuarios disponibles cambiaron. Valida nuevamente para revisar los nombres de usuario.']);
                 }
+
                 return $registro->registrar($filas);
             });
         } catch (QueryException $e) {
             // Nunca muestra consultas ni contraseñas en los errores de la interfaz.
             throw ValidationException::withMessages(['archivo' => 'No se importó ningún alumno. Revisa usuarios repetidos y secciones, y vuelve a validar.']);
         }
+
         return redirect()->route('admin.alumnos.index')->with('status', "Se agregaron {$total} alumnos con sus nombres, apellidos y sección.");
     }
 }
