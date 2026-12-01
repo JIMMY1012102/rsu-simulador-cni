@@ -6,7 +6,6 @@ use App\Http\Controllers\Admin\BancoPreguntasController;
 use App\Http\Controllers\Admin\VaciarBancoPreguntasController;
 use App\Http\Controllers\Admin\BancoGestionController;
 use App\Http\Controllers\Admin\CatalogoController;
-use App\Http\Controllers\Admin\SimulacrosController;
 use App\Http\Middleware\SoloAdministrador;
 use App\Http\Controllers\ExamenController;
 use App\Http\Controllers\Alumno\OrientacionController;
@@ -74,9 +73,6 @@ Route::middleware(['auth:web', EnsureActiveUser::class, SoloAdministrador::class
         Route::delete('/preguntas/todas', VaciarBancoPreguntasController::class)->middleware('throttle:3,10')->name('preguntas.destroy-all');
         Route::get('/preguntas/{pregunta}', [BancoPreguntasController::class, 'show'])->whereNumber('pregunta')->name('preguntas.show');
         Route::delete('/preguntas/{pregunta}', [BancoPreguntasController::class, 'destroy'])->whereNumber('pregunta')->name('preguntas.destroy');
-        Route::get('/simulacros', [SimulacrosController::class, 'index'])->name('simulacros.index');
-        Route::get('/simulacros/nuevo', [SimulacrosController::class, 'create'])->name('simulacros.create');
-        Route::post('/simulacros', [SimulacrosController::class, 'store'])->name('simulacros.store');
     });
 
 // Pantalla de examen del alumno; reanuda intentos propios y valida tiempo en el servidor.

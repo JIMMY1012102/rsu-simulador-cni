@@ -5,10 +5,9 @@
     <div class="cni-hero__copy">
         <span class="cni-hero__eyebrow"><span class="cni-hero__sparkle">✦</span> CENTRO DE CONTROL ACADÉMICO</span>
         <h1>Panel del administrador</h1>
-        <p>Todo lo que necesitas para organizar tu banco de preguntas y preparar los próximos simulacros.</p>
+        <p>Todo lo que necesitas para organizar tu banco de preguntas.</p>
         <div class="cni-hero__actions">
             <a class="cni-button cni-button--white" href="{{ route('admin.preguntas.create') }}"><span aria-hidden="true">＋</span> Crear pregunta</a>
-            <a class="cni-button cni-button--outline-white" href="{{ route('admin.simulacros.create') }}">Nuevo simulacro <span aria-hidden="true">↗</span></a>
         </div>
     </div>
     <div class="cni-hero__art" aria-hidden="true"><span class="cni-hero__halo"></span><img src="{{ asset('images/gatito-cni.png') }}" alt=""></div>
@@ -26,12 +25,6 @@
         <a href="{{ route('admin.preguntas.index') }}">Ver banco <span aria-hidden="true">↗</span></a>
     </article>
     <article class="cni-stat">
-        <span class="cni-stat__icon cni-stat__icon--cyan" aria-hidden="true">≡</span>
-        <span class="cni-stat__number">{{ number_format($totales['simulacros']) }}</span>
-        <span class="cni-stat__label">Simulacros creados</span>
-        <a href="{{ route('admin.simulacros.index') }}">Ver simulacros <span aria-hidden="true">↗</span></a>
-    </article>
-    <article class="cni-stat">
         <span class="cni-stat__icon cni-stat__icon--gold" aria-hidden="true">◇</span>
         <span class="cni-stat__number">{{ number_format($carreras->count()) }}</span>
         <span class="cni-stat__label">Carreras registradas</span>
@@ -46,11 +39,6 @@
     <a class="cni-shortcut" href="{{ route('admin.preguntas.create') }}">
         <span class="cni-shortcut__icon cni-shortcut__icon--blue" aria-hidden="true">＋</span>
         <span><strong>Agregar preguntas</strong><small>Crea preguntas con respuestas e imágenes de apoyo.</small></span>
-        <span class="cni-shortcut__arrow" aria-hidden="true">↗</span>
-    </a>
-    <a class="cni-shortcut" href="{{ route('admin.simulacros.create') }}">
-        <span class="cni-shortcut__icon cni-shortcut__icon--cyan" aria-hidden="true">▤</span>
-        <span><strong>Configurar simulacro</strong><small>Personaliza la distribución según el área o carrera.</small></span>
         <span class="cni-shortcut__arrow" aria-hidden="true">↗</span>
     </a>
 </div>
