@@ -5,7 +5,7 @@
 | Campo | Definición |
 |---|---|
 | Identidad | Laravel envía rol e ID desde la sesión autenticada; Gemini no elige identidad. |
-| Herramientas MCP | Cinco herramientas de solo lectura: resultados, rendimiento, progreso, simulacros y banco académico. |
+| Herramientas MCP | Cuatro herramientas de solo lectura: resultados, rendimiento, progreso y banco académico. |
 | Datos propios | Solo intentos y respuestas del usuario autenticado. |
 | Catálogo académico | Solo asignaturas vinculadas a simulacros asociados al área de postulación/carrera del estudiante. |
 | Preguntas | Solo preguntas activas, temas activos y áreas activas. |
@@ -19,8 +19,7 @@
 1. `consultar_mis_resultados(limite)`: últimos intentos calificados propios, con puntaje y desglose.
 2. `consultar_mi_rendimiento()`: promedios por asignatura y cantidades de respuestas.
 3. `consultar_mi_progreso(limite)`: temas de su área, preguntas disponibles/respondidas y aciertos.
-4. `consultar_mis_simulacros(estado, limite)`: `disponibles`, `proximos` o `historial`, limitado al área/carrera del estudiante.
-5. `consultar_banco_academico(tema, nivel, buscar, incluir_solucion, limite)`: preguntas y alternativas; la solución y clave se omiten salvo solicitud de explicación.
+4. `consultar_banco_academico(tema, nivel, buscar, incluir_solucion, limite)`: preguntas y alternativas; la solución y clave se omiten salvo solicitud de explicación.
 
 ## Configuración de modelos Gemini
 
@@ -37,7 +36,7 @@ El Super_Admin dispone de herramientas MCP de supervisión y diagnóstico, todas
 - Panel ejecutivo y actividad: `panel_superadmin`, `actividad_plataforma`, `intentos_atrapados`.
 - Cuentas y acompañamiento: `buscar_usuarios`, `ficha_estudiante`, `estudiantes_sin_actividad`, `estudiantes_en_riesgo`, `resumen_docentes`.
 - Rendimiento: `rendimiento_por_asignatura`, `rendimiento_por_seccion`, `preguntas_mas_falladas`, `resumen_por_area_postulacion`.
-- Banco y catálogo: `cobertura_catalogo_academico`, `estado_del_banco_de_preguntas`, `auditar_banco_preguntas`.
+- Banco y catálogo: `cobertura_catalogo_academico`, `auditar_banco_preguntas`.
 - Simulacros: `simulacros_operativos`, `detalle_simulacro`, `simulacros_recientes`.
 
 El guard MCP verifica tanto el rol `admin` como que el ID autenticado corresponda a la cuenta única `Super_Admin`. No consulta contraseñas, hashes, tokens ni claves API. Para el inventario de parámetros y preguntas de uso, consulta `agente/GUIA-SUPERADMIN.md`. Las operaciones de escritura continúan exclusivamente en el panel Laravel `/administracion`.

@@ -28,7 +28,6 @@ El agente recibe la identidad desde la sesión Laravel. El servidor MCP verifica
 
 ### Banco y catálogo
 - `cobertura_catalogo_academico`: temas y preguntas activas y preguntas estructuralmente válidas por asignatura.
-- `estado_del_banco_de_preguntas`: preguntas activas agrupadas por asignatura y dificultad.
 - `auditar_banco_preguntas(limite)`: detecta preguntas que no tienen exactamente cuatro alternativas y una correcta.
 
 ### Simulacros
