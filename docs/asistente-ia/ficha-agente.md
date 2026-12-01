@@ -38,6 +38,7 @@ El Super_Admin dispone de herramientas MCP de supervisión y diagnóstico, todas
 - Rendimiento: `rendimiento_por_asignatura`, `rendimiento_por_seccion`, `preguntas_mas_falladas`, `resumen_por_area_postulacion`.
 - Banco y catálogo: `cobertura_catalogo_academico`, `auditar_banco_preguntas`.
 - Simulacros: `simulacros_operativos`, `detalle_simulacro`, `simulacros_recientes`.
+- Guía de procesos del panel: `guia_proceso` (contenido en `agente/guias_admin.json`).
 
 El guard MCP verifica tanto el rol `admin` como que el ID autenticado corresponda a la cuenta única `Super_Admin`. No consulta contraseñas, hashes, tokens ni claves API. Para el inventario de parámetros y preguntas de uso, consulta `agente/GUIA-SUPERADMIN.md`. Las operaciones de escritura continúan exclusivamente en el panel Laravel `/administracion`.
 

@@ -10,6 +10,9 @@ import mysql.connector
 from dotenv import load_dotenv
 from mcp.server.fastmcp import FastMCP
 
+# El servidor se ejecuta como script desde agente/, por eso la importación es local.
+from guias import buscar_guia
+
 load_dotenv(Path(__file__).with_name(".env"))
 mcp = FastMCP("Simulador CNI")
 ROL = os.getenv("AGENTE_ROL", "")
@@ -247,6 +250,18 @@ if ROL == "estudiante":
 
 elif ROL == "admin":
     @mcp.tool(description=(
+        "Guía paso a paso de un proceso del panel /administracion: agregar alumnos, agregar preguntas, "
+        "buscar o desactivar preguntas, vaciar el banco y ver categorías. Incluye requisitos, resultado, "
+        "advertencias y la solución de los mensajes de error. Úsala cuando el administrador pregunte cómo "
+        "hacer algo en el panel o pegue un mensaje de error. 'proceso' admite un id, una frase o el texto "
+        "del error; vacío devuelve la lista de procesos. No ejecuta cambios."
+    ))
+    def guia_proceso(proceso: str = "") -> str:
+        """Devuelve la guía como JSON; el contenido vive en guias_admin.json."""
+        admin()
+        return json.dumps(buscar_guia(str(proceso or "")[:300]), ensure_ascii=False)
+
+    @mcp.tool(description=(
         "Panel ejecutivo del superadministrador: concentra usuarios activos/inactivos por rol, "
         "catálogo, banco, simulacros, intentos y actividad reciente. Úsala primero ante "
         "saludos como '¿cómo está la plataforma?', 'dame un panorama' o '¿qué debo atender hoy?'."
@@ -289,7 +304,7 @@ elif ROL == "admin":
                     SELECT p.id FROM preguntas p
                     LEFT JOIN alternativas al ON al.pregunta_id=p.id
                     GROUP BY p.id
-                    HAVING COUNT(al.id)<>4 OR SUM(CASE WHEN al.es_correcta=1 THEN 1 ELSE 0 END)<>1
+                    HAVING COUNT(al.id)<>5 OR SUM(CASE WHEN al.es_correcta=1 THEN 1 ELSE 0 END)<>1
                   ) incidencias LIMIT 1"""
             )),
         }
@@ -505,7 +520,7 @@ elif ROL == "admin":
 
     @mcp.tool(description=(
         "Audita la calidad estructural del banco. Detecta preguntas que no tienen exactamente "
-        "cuatro alternativas o no tienen exactamente una respuesta correcta. Devuelve IDs y contexto "
+        "cinco alternativas o no tienen exactamente una respuesta correcta. Devuelve IDs y contexto "
         "para corregirlas desde el panel, sin modificar datos."
     ))
     def auditar_banco_preguntas(limite: int = 30) -> str:
@@ -519,14 +534,14 @@ elif ROL == "admin":
                JOIN areas a ON a.id=t.area_id
                LEFT JOIN alternativas al ON al.pregunta_id=p.id
                GROUP BY p.id,p.codigo,p.enunciado,p.nivel,p.activo,a.nombre,t.nombre
-               HAVING COUNT(al.id)<>4 OR COALESCE(SUM(CASE WHEN al.es_correcta=1 THEN 1 ELSE 0 END),0)<>1
+               HAVING COUNT(al.id)<>5 OR COALESCE(SUM(CASE WHEN al.es_correcta=1 THEN 1 ELSE 0 END),0)<>1
                ORDER BY p.activo DESC,p.id DESC LIMIT %s""",
             (acotar_limite(limite, 100),),
         )
 
     @mcp.tool(description=(
         "Resume la cobertura del catálogo por asignatura: bloque, temas activos/inactivos, "
-        "preguntas activas y preguntas válidas para simulacros (cuatro alternativas y una correcta)."
+        "preguntas activas y preguntas válidas para simulacros (cinco alternativas y una correcta)."
     ))
     def cobertura_catalogo_academico() -> str:
         admin()
@@ -536,7 +551,7 @@ elif ROL == "admin":
                       COUNT(DISTINCT CASE WHEN t.activo=0 THEN t.id END) temas_inactivos,
                       COUNT(DISTINCT CASE WHEN p.activo=1 THEN p.id END) preguntas_activas,
                       COUNT(DISTINCT CASE WHEN p.activo=1
-                           AND (SELECT COUNT(*) FROM alternativas al WHERE al.pregunta_id=p.id)=4
+                           AND (SELECT COUNT(*) FROM alternativas al WHERE al.pregunta_id=p.id)=5
                            AND (SELECT COUNT(*) FROM alternativas ac WHERE ac.pregunta_id=p.id AND ac.es_correcta=1)=1
                            THEN p.id END) preguntas_validas
                FROM areas a
