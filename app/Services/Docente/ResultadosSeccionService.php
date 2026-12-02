@@ -31,11 +31,7 @@ class ResultadosSeccionService
             return $vacio;
         }
 
-        $totalEstudiantes = DB::table('usuarios')
-            ->where('rol', 'estudiante')
-            ->where('activo', true)
-            ->where('seccion_id', $docente->seccion_id)
-            ->count();
+        $totalEstudiantes = $this->totalEstudiantes($docente);
 
         $estadisticas = $this->calificados($docente)
             ->selectRaw('COUNT(*) as total_evaluaciones')
@@ -120,6 +116,20 @@ class ResultadosSeccionService
             && $docente->seccion_id !== null
             && $docente->seccion !== null
             && (bool) $docente->seccion->activo;
+    }
+
+    /** Cuenta estudiantes activos de la sección asignada al docente autenticado. */
+    public function totalEstudiantes(Usuario $docente): int
+    {
+        if (! $this->tieneSeccionActiva($docente)) {
+            return 0;
+        }
+
+        return (int) DB::table('usuarios')
+            ->where('rol', 'estudiante')
+            ->where('activo', true)
+            ->where('seccion_id', $docente->seccion_id)
+            ->count();
     }
 
     private function calificados(Usuario $docente): Builder
