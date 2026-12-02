@@ -11,6 +11,7 @@ from mcp.client.stdio import stdio_client
 from pydantic import BaseModel, Field
 # Solo proponer_alumnos del Super_Admin puede producir una acción.
 from acciones import extraer_accion
+from imagenes import mime_de, ruta_segura
 
 load_dotenv(Path(__file__).with_name(".env"))
 app=FastAPI(title="Agente IA CNI")
@@ -97,13 +98,55 @@ async def chat(datos: Solicitud, x_agente_token: str|None=Header(default=None)):
                 llamadas=[p.function_call for p in (respuesta.candidates[0].content.parts if respuesta.candidates else []) if p.function_call]
                 if not llamadas: break
                 partes=[]
+                partes_imagenes=[]
                 for llamada in llamadas:
                     resultado=await sesion_mcp.call_tool(llamada.name,llamada.args or {})
                     texto_herramienta="\n".join(c.text for c in resultado.content if hasattr(c,"text"))
+                    if datos.rol=="estudiante" and llamada.name=="explicar_pregunta_de_mi_examen":
+                        try:
+                            respuesta_herramienta=json.loads(texto_herramienta)
+                        except (TypeError, json.JSONDecodeError):
+                            respuesta_herramienta=None
+                        if isinstance(respuesta_herramienta,dict):
+                            rutas=respuesta_herramienta.pop("imagenes",[])
+                            texto_herramienta=json.dumps(respuesta_herramienta,ensure_ascii=False)
+                            for ruta in rutas if isinstance(rutas,list) else []:
+                                segura=ruta_segura(ruta)
+                                if segura:
+                                    try:
+                                        datos_imagen=segura.read_bytes()
+                                    except OSError:
+                                        continue
+                                    partes_imagenes.append(types.Part.from_bytes(
+                                        data=datos_imagen,mime_type=mime_de(segura)
+                                    ))
                     accion=extraer_accion(llamada.name,texto_herramienta,datos.rol) or accion
                     partes.append(types.Part.from_function_response(name=llamada.name,response={"resultado":texto_herramienta}))
-                contenido.extend([respuesta.candidates[0].content,types.Content(role="user",parts=partes)])
-                respuesta=await asyncio.to_thread(generar_con_respaldo,cliente,contenido,configuracion)
+                if partes_imagenes:
+                    partes_imagenes.insert(0,types.Part.from_text(text=(
+                        "Imagen de la pregunta (la primera es el enunciado; las siguientes, alternativas con imagen)."
+                    )))
+                contenido.extend([
+                    respuesta.candidates[0].content,
+                    types.Content(role="user",parts=partes+partes_imagenes),
+                ])
+                try:
+                    respuesta=await asyncio.to_thread(generar_con_respaldo,cliente,contenido,configuracion)
+                except errors.APIError as error:
+                    mensaje_error=str(error).lower()
+                    rechaza_mezcla=(
+                        bool(partes_imagenes)
+                        and ("function response" in mensaje_error or "function_response" in mensaje_error)
+                        and ("image" in mensaje_error or "inline" in mensaje_error or "part" in mensaje_error)
+                    )
+                    if not rechaza_mezcla:
+                        raise
+                    contenido.pop()
+                    contenido.extend([
+                        types.Content(role="user",parts=partes),
+                        types.Content(role="user",parts=partes_imagenes),
+                    ])
+                    respuesta=await asyncio.to_thread(generar_con_respaldo,cliente,contenido,configuracion)
             texto=respuesta.text or "No pude completar la consulta. Inténtalo nuevamente."
         historial.append({"role":"model","parts":[{"text":texto}]})
         historiales.pop(clave,None)
