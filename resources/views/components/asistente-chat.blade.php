@@ -34,7 +34,7 @@
 .cni-asistente__insignia{padding:3px 8px;border-radius:999px;background:#e8f1ff;color:#2563eb;font-size:9px;font-weight:800;letter-spacing:1px}
 .cni-asistente__estado{display:flex;align-items:center;gap:7px;font-size:11px;color:#71809a}
 .cni-asistente__estado:before{content:"";width:7px;height:7px;border-radius:50%;background:#94a3b8;box-shadow:0 0 0 3px #e2e8f0}.cni-asistente__estado.is-enabled:before{background:#22c55e;box-shadow:0 0 0 3px #dcfce7}
-.cni-asistente__cerrar{width:36px;height:36px;border:1px solid #e1e8f2;border-radius:12px;background:#fff;color:#64748b;font-size:21px;line-height:1;cursor:pointer;transition:background .2s}
+.cni-asistente__cerrar{width:36px;height:36px;padding:0;display:grid;place-items:center;border:1px solid #e1e8f2;border-radius:12px;background:#fff;color:#64748b;font-size:21px;line-height:0;cursor:pointer;transition:background .2s}
 .cni-asistente__cerrar:hover{background:#f1f5f9}
 .cni-asistente__mensajes{padding:18px 17px;overflow:auto;flex:1;display:flex;flex-direction:column;gap:14px;background:radial-gradient(ellipse at 8% 0%,#edf5ff 0,transparent 44%),radial-gradient(ellipse at 100% 100%,#effbff 0,transparent 40%),#fbfdff}
 .cni-asistente__bienvenida{display:flex;flex-direction:column;align-items:center;text-align:center;padding:17px 5px 9px;gap:9px}
@@ -124,10 +124,11 @@
 .cni-asistente__fila:not(.cni-asistente__fila--usuario) .cni-asistente__mensaje{grid-column:2;grid-row:1;max-width:100%;border-color:#e8edf5;background:#fff;color:#263653;box-shadow:0 5px 16px rgba(25,49,82,.07)}
 .cni-asistente__fila--usuario .cni-asistente__mensaje{border-color:transparent;background:linear-gradient(135deg,#2563eb,#0891b2);color:#fff;box-shadow:0 6px 16px rgba(37,99,235,.2)}
 .cni-asistente__form{position:relative;overflow:visible;border-radius:999px}
-.cni-asistente__microfono{position:relative;overflow:visible;width:42px;height:42px;border-radius:50%;font-size:0}
+.cni-asistente__microfono{position:relative;overflow:visible;width:42px;height:42px;padding:0;display:grid;place-items:center;border-radius:50%;font-size:0;line-height:0}
 .cni-asistente__microfono.is-escuchando{box-shadow:0 7px 15px rgba(37,99,235,.24)}
-.cni-asistente__enviar{width:42px;height:42px;border-radius:50%;font-size:0}
-.cni-asistente__enviar svg{width:20px;height:20px}
+.cni-asistente__enviar{width:42px;height:42px;padding:0;display:grid;place-items:center;border-radius:50%;font-size:0;line-height:0}
+.cni-asistente__microfono svg,.cni-asistente__enviar svg,.cni-asistente__cerrar svg{display:block;flex:none;margin:0}
+.cni-asistente__enviar svg{width:20px;height:20px;transform:translate(-1px,1px)}
 .cni-asistente__abrir{position:relative}
 .cni-asistente__abrir:after{content:"";position:absolute;top:8px;right:9px;width:9px;height:9px;border:2px solid #fff;border-radius:50%;background:#22c55e;box-shadow:0 0 0 2px rgba(34,197,94,.22);animation:cni-en-linea 1.8s ease-in-out infinite}
 @keyframes cni-en-linea{50%{box-shadow:0 0 0 5px rgba(34,197,94,0)}}
@@ -318,6 +319,23 @@
     };
     // Dictado: rellena el campo para que el usuario revise antes de enviar.
     let dictado = null;
+    let dictadoActivo = false;
+    let temporizadorDictado = null;
+    const limpiarTemporizadorDictado = () => {
+        if (temporizadorDictado !== null) {
+            clearTimeout(temporizadorDictado);
+            temporizadorDictado = null;
+        }
+    };
+    const reiniciarTemporizadorDictado = () => {
+        limpiarTemporizadorDictado();
+        temporizadorDictado = setTimeout(() => {
+            temporizadorDictado = null;
+            if (!dictadoActivo) return;
+            dictadoActivo = false;
+            dictado?.stop();
+        }, 60000);
+    };
     const marcarDictado = activo => {
         mic.classList.toggle('is-escuchando', activo);
         mic.setAttribute('aria-pressed', activo ? 'true' : 'false');
@@ -325,32 +343,68 @@
         mic.title = activo ? 'Detener dictado' : 'Dictar por voz';
         input.placeholder = activo ? 'Escuchando… habla ahora' : 'Escribe tu pregunta…';
     };
-    const detenerDictado = () => dictado?.stop();
+    const detenerDictado = () => {
+        dictadoActivo = false;
+        limpiarTemporizadorDictado();
+        dictado?.stop();
+    };
     if (Reconocimiento && mic) {
         mic.hidden = false;
         mic.addEventListener('click', () => {
-            if (dictado) { detenerDictado(); return; }
+            if (dictadoActivo) { detenerDictado(); return; }
             detenerLectura();
-            const base = input.value.trim() ? input.value.trimEnd() + ' ' : '';
+            let base = input.value.trim() ? input.value.trimEnd() + ' ' : '';
             dictado = new Reconocimiento();
+            dictadoActivo = true;
             dictado.lang = 'es-PE';
             dictado.interimResults = true;
-            dictado.continuous = false;
+            dictado.continuous = true;
             dictado.maxAlternatives = 1;
-            dictado.onstart = () => marcarDictado(true);
+            dictado.onstart = () => {
+                marcarDictado(true);
+                if (temporizadorDictado === null) reiniciarTemporizadorDictado();
+            };
             dictado.onresult = event => {
                 const texto = Array.from(event.results).map(r => r[0].transcript).join('');
                 input.value = (base + texto).slice(0, input.maxLength > 0 ? input.maxLength : 500);
+                reiniciarTemporizadorDictado();
             };
             dictado.onerror = event => {
                 if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+                    dictadoActivo = false;
+                    limpiarTemporizadorDictado();
                     add('Permite el uso del micrófono en tu navegador para dictar tu pregunta.', 'error');
-                } else if (event.error === 'no-speech') {
-                    add('No escuché nada. Pulsa el micrófono e inténtalo de nuevo.', 'error');
+                } else if (event.error === 'audio-capture') {
+                    dictadoActivo = false;
+                    limpiarTemporizadorDictado();
+                    add('No se pudo acceder al micrófono. Revisa el dispositivo e inténtalo de nuevo.', 'error');
                 }
             };
-            dictado.onend = () => { dictado = null; marcarDictado(false); input.focus(); };
-            try { dictado.start(); } catch (_) { dictado = null; marcarDictado(false); }
+            dictado.onend = () => {
+                if (dictadoActivo) {
+                    base = input.value.trim() ? input.value.trimEnd() + ' ' : '';
+                    try { dictado.start(); } catch (_) {
+                        dictadoActivo = false;
+                        limpiarTemporizadorDictado();
+                        dictado = null;
+                        marcarDictado(false);
+                        input.focus();
+                        add('No se pudo reanudar el dictado. Inténtalo de nuevo.', 'error');
+                    }
+                    return;
+                }
+                limpiarTemporizadorDictado();
+                dictado = null;
+                marcarDictado(false);
+                input.focus();
+            };
+            try { dictado.start(); } catch (_) {
+                dictadoActivo = false;
+                limpiarTemporizadorDictado();
+                dictado = null;
+                marcarDictado(false);
+                add('No se pudo iniciar el dictado. Inténtalo de nuevo.', 'error');
+            }
         });
     }
     const addAccion = accion => {
@@ -421,10 +475,11 @@
     const sendMessage = async raw => {
         const mensaje = (raw || '').trim();
         if (!mensaje || mensaje.length > input.maxLength || send.disabled) return;
+        if (dictadoActivo) detenerDictado();
         welcome?.remove();
         add(mensaje, 'usuario');
         input.value = '';
-        detenerDictado(); input.disabled = send.disabled = true; if (mic) mic.disabled = true;
+        input.disabled = send.disabled = true; if (mic) mic.disabled = true;
         const waiting = document.createElement('div');
         waiting.className = 'cni-asistente__consultando';
         const avatar = document.createElement('span');
