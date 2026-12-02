@@ -77,7 +77,14 @@ class PanelDocente extends Component
         } catch (Throwable $e) {
             report($e);
 
-            $this->errorAsistente = 'Davis no está disponible en este momento. Inténtalo nuevamente en unos instantes.';
+            $this->errorAsistente = match (true) {
+                str_contains($e->getMessage(), 'configuración de Gemini') => 'El asistente no está configurado correctamente. Contacta al administrador.',
+                str_contains($e->getMessage(), 'Código HTTP: 429') => 'Gemini recibió demasiadas consultas. Espera un momento e inténtalo de nuevo.',
+                str_contains($e->getMessage(), 'Código HTTP: 400'),
+                str_contains($e->getMessage(), 'Código HTTP: 403') => 'Gemini rechazó la consulta. Verifica la configuración de acceso y vuelve a intentarlo.',
+                $e instanceof ConnectionException || $e->getPrevious() instanceof ConnectionException => 'No se pudo conectar con Gemini. Revisa tu conexión e inténtalo nuevamente.',
+                default => 'Gemini no pudo responder en este momento. Inténtalo nuevamente en unos instantes.',
+            };
         }
     }
 

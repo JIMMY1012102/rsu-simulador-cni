@@ -213,7 +213,7 @@ class SeccionesDocenteTest extends TestCase
             ->call('abrirAsistente')
             ->set('pregunta', 'Dame una estrategia de aprendizaje.')
             ->call('enviarPregunta')
-            ->assertSee('Davis no está disponible en este momento.')
+            ->assertSee('No se pudo conectar con Gemini. Revisa tu conexión e inténtalo nuevamente.')
             ->call('nuevaConversacion')
             ->assertSet('mensajes', [])
             ->assertHasNoErrors();
