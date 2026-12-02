@@ -11,6 +11,21 @@
         'confirmar' => route('admin.asistente.accion.confirmar', ['accion' => '00000000-0000-0000-0000-000000000000']),
         'cancelar' => route('admin.asistente.accion.cancelar', ['accion' => '00000000-0000-0000-0000-000000000000']),
     ] : null;
+    $sugerenciasAsistente = match ($usuarioAsistente?->rol) {
+        'admin' => [
+            'Dame un resumen general de la plataforma',
+            'Quiero registrar alumnos',
+            '¿Qué alumnos están en riesgo?',
+            '¿Cómo importo alumnos desde Excel?',
+        ],
+        'estudiante' => [
+            '¿Cómo me fue en mi último examen?',
+            '¿Qué preguntas fallé en mi último examen?',
+            '¿En qué cursos estoy más débil?',
+            'Ármame un plan de estudio para esta semana',
+        ],
+        default => [],
+    };
 @endphp
 <div class="cni-asistente" data-asistente data-habilitado="{{ config('asistente.enabled') ? '1' : '0' }}">
 <style>
@@ -134,6 +149,10 @@
 @keyframes cni-en-linea{50%{box-shadow:0 0 0 5px rgba(34,197,94,0)}}
 .cni-asistente__leer.is-leyendo .cni-asistente__leer-ecualizador{display:inline-flex}
 @media(prefers-reduced-motion:reduce){.cni-asistente__microfono.is-escuchando:after,.cni-asistente__leer-ecualizador i,.cni-asistente__abrir:after{animation:none!important}}
+.cni-asistente__sugerencias{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;max-width:340px;margin-top:6px}
+.cni-asistente__sugerencia{padding:9px 11px;border:1px solid #cfe0ff;border-radius:14px;background:#fff;color:#1d4789;font:inherit;font-size:12px;font-weight:650;line-height:1.35;text-align:left;cursor:pointer;box-shadow:0 3px 10px rgba(37,99,235,.08);transition:background .2s,border-color .2s,transform .15s}
+.cni-asistente__sugerencia:hover{background:#eef4ff;border-color:#93c5fd;transform:translateY(-1px)}
+@media(max-width:480px){.cni-asistente__sugerencias{grid-template-columns:1fr}}
 </style>
 <section class="cni-asistente__ventana" role="dialog" aria-label="Asistente de inteligencia artificial" aria-modal="false">
     <header class="cni-asistente__cabecera">
@@ -150,6 +169,14 @@
             <span class="cni-asistente__eyebrow">ASISTENTE IA · CNI</span>
             <h3>¡Hola! Soy {{ $nombreAsistente }}</h3>
             <p>{{ config('asistente.enabled') ? 'Soy tu asistente de inteligencia artificial. Puedo ayudarte con tus resultados, rendimiento, progreso, simulacros y práctica académica.' : 'El asistente está desactivado en este momento. El chat seguirá visible, pero podrás enviar consultas cuando el servicio vuelva a estar habilitado.' }}</p>
+            @if (config('asistente.enabled') && count($sugerenciasAsistente))
+                <div class="cni-asistente__sugerencias" role="group" aria-label="Preguntas sugeridas">
+                    @foreach ($sugerenciasAsistente as $sugerencia)
+                        <button type="button" class="cni-asistente__sugerencia" data-sugerencia="{{ $sugerencia }}">{{ $sugerencia }}</button>
+                    @endforeach
+                </div>
+            @endif
+
 
         </div>
     </div>
@@ -525,6 +552,11 @@
         document.addEventListener('keydown', event => {
         if (event.key === 'Escape' && root.classList.contains('is-abierto')) toggle(false);
     });
+    // Preguntas sugeridas: envían el texto como si el usuario lo hubiera escrito.
+    root.querySelectorAll('[data-sugerencia]').forEach(boton => {
+        boton.addEventListener('click', () => sendMessage(boton.dataset.sugerencia));
+    });
+
     form.addEventListener('submit', event => {
         event.preventDefault();
         sendMessage(input.value);

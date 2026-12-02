@@ -124,4 +124,33 @@ class AsistenteChatTest extends TestCase
             ->assertSee('Servicio desactivado')
             ->assertSee('El asistente está desactivado en este momento.');
     }
+
+
+    public function test_chat_muestra_preguntas_sugeridas_segun_el_rol(): void
+    {
+        $this->seed(\Database\Seeders\AreaPostulacionSeeder::class);
+        $alumno = $this->usuario('estudiante');
+        $alumno->area_postulacion_id = \Illuminate\Support\Facades\DB::table('areas_postulacion')
+            ->where('codigo', 'A')->value('id');
+        $alumno->save();
+
+        config(['asistente.enabled' => true]);
+        $this->actingAs($alumno, 'web')->get(route('alumno.panel'))
+            ->assertSee('class="cni-asistente__sugerencias"', false)
+            ->assertSee('¿Qué preguntas fallé en mi último examen?')
+            ->assertSee('Ármame un plan de estudio para esta semana')
+            ->assertDontSee('Quiero registrar alumnos');
+
+        config(['cni.administracion_academica_enabled' => true]);
+        $this->actingAs($this->usuario('admin'), 'web')->get(route('admin.subtemas.index'))
+            ->assertOk()
+            ->assertSee('Quiero registrar alumnos')
+            ->assertSee('¿Qué alumnos están en riesgo?')
+            ->assertDontSee('Ármame un plan de estudio para esta semana');
+
+        config(['asistente.enabled' => false]);
+        $this->actingAs($alumno, 'web')->get(route('alumno.panel'))
+            ->assertDontSee('class="cni-asistente__sugerencias"', false);
+    }
+
 }
