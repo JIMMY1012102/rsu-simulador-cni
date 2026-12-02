@@ -84,8 +84,16 @@
             <form class="cni-ai-composer" wire:submit="enviarPregunta">
                 <textarea wire:model="pregunta" wire:loading.attr="disabled" wire:target="enviarPregunta" rows="2" maxlength="2000" aria-label="Pregunta para el asistente IA" placeholder="Escribe tu pregunta..."></textarea>
                 @error('pregunta') <p class="cni-ai-validation">{{ $message }}</p> @enderror
-                <button type="submit" wire:loading.attr="disabled" wire:target="enviarPregunta"><span wire:loading.remove wire:target="enviarPregunta">Enviar</span><span wire:loading wire:target="enviarPregunta">Pensando…</span><span aria-hidden="true">➤</span></button>
+                <div class="cni-ai-composer-actions">
+                    <button type="button" class="cni-ai-mic" data-davis-mic aria-label="Dictar pregunta con el micrófono" aria-pressed="false" title="Dictar pregunta">
+                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3Z"/><path d="M19 11a7 7 0 0 1-14 0M12 18v4m-4 0h8"/></svg>
+                        <span>Dictar</span>
+                    </button>
+                    <button type="submit" data-davis-submit wire:loading.attr="disabled" wire:target="enviarPregunta"><span wire:loading.remove wire:target="enviarPregunta">Enviar</span><span wire:loading wire:target="enviarPregunta">Pensando…</span><span aria-hidden="true">➤</span></button>
+                </div>
+                <p class="cni-ai-mic-status" data-davis-mic-status role="status" aria-live="polite"></p>
             </form>
+            <p class="cni-ai-mic-note">El dictado lo procesa el servicio de voz disponible en tu navegador. Revisa la transcripción; Davis solo recibe texto cuando pulsas Enviar.</p>
             @if($errorAsistente)<p role="alert" class="cni-ai-error">{{ $errorAsistente }}</p>@endif
         </aside>
     @endif

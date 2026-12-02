@@ -10,7 +10,7 @@
     @livewireStyles
 </head>
 <body class="{{ request()->routeIs('login') ? 'login-screen' : (request()->routeIs('admin.*', 'dwh.admin', 'dwh.olap') ? 'admin-shell-page' : (request()->routeIs('alumno.elegir-area', 'alumno.preview-areas') ? 'selector-areas-screen' : '')) }}">
-    @unless (request()->routeIs('login') || request()->routeIs('admin.*', 'dwh.admin', 'dwh.olap') || request()->routeIs('alumno.elegir-area', 'alumno.preview-areas'))
+    @unless (request()->routeIs('login') || request()->routeIs('admin.*', 'dwh.admin', 'dwh.olap') || request()->routeIs('alumno.elegir-area', 'alumno.preview-areas', 'docente.panel', 'docente.calificaciones'))
         <header>
             <a href="{{ route('inicio') }}" class="brand">Simulador CNI</a>
             @auth('web')
