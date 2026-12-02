@@ -153,6 +153,9 @@
 .cni-asistente__sugerencia{padding:9px 11px;border:1px solid #cfe0ff;border-radius:14px;background:#fff;color:#1d4789;font:inherit;font-size:12px;font-weight:650;line-height:1.35;text-align:left;cursor:pointer;box-shadow:0 3px 10px rgba(37,99,235,.08);transition:background .2s,border-color .2s,transform .15s}
 .cni-asistente__sugerencia:hover{background:#eef4ff;border-color:#93c5fd;transform:translateY(-1px)}
 @media(max-width:480px){.cni-asistente__sugerencias{grid-template-columns:1fr}}
+.cni-asistente__bienvenida{justify-content:center;justify-content:safe center;padding:14px 14px 12px;gap:9px}
+.cni-asistente__bienvenida h3{font-size:clamp(22px,6vw,27px)}
+.cni-asistente__sugerencias{margin-top:4px}
 </style>
 <section class="cni-asistente__ventana" role="dialog" aria-label="Asistente de inteligencia artificial" aria-modal="false">
     <header class="cni-asistente__cabecera">
@@ -168,7 +171,7 @@
             <div class="cni-asistente__bienvenida-avatar"><img src="{{ $mascotaAsistenteUrl }}" alt="" width="78" height="78"></div>
             <span class="cni-asistente__eyebrow">ASISTENTE IA · CNI</span>
             <h3>¡Hola! Soy {{ $nombreAsistente }}</h3>
-            <p>{{ config('asistente.enabled') ? 'Soy tu asistente de inteligencia artificial. Puedo ayudarte con tus resultados, rendimiento, progreso, simulacros y práctica académica.' : 'El asistente está desactivado en este momento. El chat seguirá visible, pero podrás enviar consultas cuando el servicio vuelva a estar habilitado.' }}</p>
+            @unless (config('asistente.enabled'))<p>El asistente está desactivado en este momento. El chat seguirá visible, pero podrás enviar consultas cuando el servicio vuelva a estar habilitado.</p>@endunless
             @if (config('asistente.enabled') && count($sugerenciasAsistente))
                 <div class="cni-asistente__sugerencias" role="group" aria-label="Preguntas sugeridas">
                     @foreach ($sugerenciasAsistente as $sugerencia)
