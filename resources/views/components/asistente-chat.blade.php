@@ -34,7 +34,7 @@
 .cni-asistente__insignia{padding:3px 8px;border-radius:999px;background:#e8f1ff;color:#2563eb;font-size:9px;font-weight:800;letter-spacing:1px}
 .cni-asistente__estado{display:flex;align-items:center;gap:7px;font-size:11px;color:#71809a}
 .cni-asistente__estado:before{content:"";width:7px;height:7px;border-radius:50%;background:#94a3b8;box-shadow:0 0 0 3px #e2e8f0}.cni-asistente__estado.is-enabled:before{background:#22c55e;box-shadow:0 0 0 3px #dcfce7}
-.cni-asistente__cerrar{width:36px;height:36px;border:1px solid #e1e8f2;border-radius:12px;background:#fff;color:#64748b;font-size:21px;line-height:1;cursor:pointer;transition:background .2s}
+.cni-asistente__cerrar{width:36px;height:36px;padding:0;display:grid;place-items:center;border:1px solid #e1e8f2;border-radius:12px;background:#fff;color:#64748b;font-size:21px;line-height:0;cursor:pointer;transition:background .2s}
 .cni-asistente__cerrar:hover{background:#f1f5f9}
 .cni-asistente__mensajes{padding:18px 17px;overflow:auto;flex:1;display:flex;flex-direction:column;gap:14px;background:radial-gradient(ellipse at 8% 0%,#edf5ff 0,transparent 44%),radial-gradient(ellipse at 100% 100%,#effbff 0,transparent 40%),#fbfdff}
 .cni-asistente__bienvenida{display:flex;flex-direction:column;align-items:center;text-align:center;padding:17px 5px 9px;gap:9px}
@@ -100,11 +100,40 @@
 .cni-asistente__microfono:hover{background:#eef4ff}
 .cni-asistente__microfono[hidden]{display:none}
 .cni-asistente__microfono:disabled{opacity:.55;cursor:wait}
-.cni-asistente__microfono.is-escuchando{background:#fee2e2;border-color:#f87171;color:#b91c1c;animation:cni-mic-pulso 1.2s ease-in-out infinite}
-@keyframes cni-mic-pulso{0%,100%{box-shadow:0 0 0 0 #f8717155}50%{box-shadow:0 0 0 6px #f8717100}}
-.cni-asistente__leer{flex:none;align-self:flex-end;width:28px;height:28px;display:grid;place-items:center;border:1px solid #e5eaf3;border-radius:50%;background:#fff;cursor:pointer;font-size:13px;line-height:1}
+.cni-asistente__microfono.is-escuchando{background:linear-gradient(135deg,#2563eb,#0891b2);border-color:transparent;color:#fff}
+.cni-asistente__microfono.is-escuchando:after{content:"";position:absolute;inset:-4px;border:2px solid rgba(8,145,178,.55);border-radius:50%;animation:cni-mic-anillo 1.4s ease-out infinite;pointer-events:none}
+@keyframes cni-mic-anillo{0%{transform:scale(.88);opacity:.85}100%{transform:scale(1.35);opacity:0}}
+.cni-asistente__leer{grid-column:2;grid-row:2;justify-self:start;display:inline-flex;align-items:center;gap:6px;min-height:26px;padding:4px 9px;border:1px solid #e5eaf3;border-radius:999px;background:#fff;color:#48607f;cursor:pointer;font:inherit;font-size:10px;font-weight:650;line-height:1}
+.cni-asistente__leer svg{width:14px;height:14px;flex:none}
+.cni-asistente__leer-ecualizador{display:none;align-items:center;gap:2px;height:12px}
+.cni-asistente__leer-ecualizador i{width:2px;height:5px;border-radius:2px;background:currentColor;animation:cni-ecualizador .7s ease-in-out infinite alternate}
+.cni-asistente__leer-ecualizador i:nth-child(2){height:9px;animation-delay:.2s}
+.cni-asistente__leer-ecualizador i:nth-child(3){height:6px;animation-delay:.4s}
+@keyframes cni-ecualizador{to{transform:scaleY(.4);opacity:.55}}
 .cni-asistente__leer:hover,.cni-asistente__leer.is-leyendo{background:#e8f1ff;border-color:#cfe0ff}
 @media (prefers-reduced-motion:reduce){.cni-asistente__microfono.is-escuchando{animation:none}}
+.cni-asistente__cabecera{background:linear-gradient(115deg,#0f2a5f 0%,#1d4ed8 58%,#0891b2 100%);border-bottom:0;color:#fff}
+.cni-asistente__nombre{color:#fff}
+.cni-asistente__estado{color:rgba(255,255,255,.86)}
+.cni-asistente__estado:before{background:#4ade80;box-shadow:0 0 0 3px rgba(74,222,128,.2),0 0 12px rgba(74,222,128,.85)}
+.cni-asistente__insignia{background:rgba(255,255,255,.18);color:#fff}
+.cni-asistente__cerrar{border-color:rgba(255,255,255,.3);background:rgba(255,255,255,.14);color:#fff}
+.cni-asistente__cerrar:hover{background:rgba(255,255,255,.24)}
+.cni-asistente__fila:not(.cni-asistente__fila--usuario){display:grid;grid-template-columns:31px minmax(0,1fr);align-items:start;gap:6px 9px}
+.cni-asistente__fila:not(.cni-asistente__fila--usuario) .cni-asistente__mini-avatar{grid-column:1;grid-row:1}
+.cni-asistente__fila:not(.cni-asistente__fila--usuario) .cni-asistente__mensaje{grid-column:2;grid-row:1;max-width:100%;border-color:#e8edf5;background:#fff;color:#263653;box-shadow:0 5px 16px rgba(25,49,82,.07)}
+.cni-asistente__fila--usuario .cni-asistente__mensaje{border-color:transparent;background:linear-gradient(135deg,#2563eb,#0891b2);color:#fff;box-shadow:0 6px 16px rgba(37,99,235,.2)}
+.cni-asistente__form{position:relative;overflow:visible;border-radius:999px}
+.cni-asistente__microfono{position:relative;overflow:visible;width:42px;height:42px;padding:0;display:grid;place-items:center;border-radius:50%;font-size:0;line-height:0}
+.cni-asistente__microfono.is-escuchando{box-shadow:0 7px 15px rgba(37,99,235,.24)}
+.cni-asistente__enviar{width:42px;height:42px;padding:0;display:grid;place-items:center;border-radius:50%;font-size:0;line-height:0}
+.cni-asistente__microfono svg,.cni-asistente__enviar svg,.cni-asistente__cerrar svg{display:block;flex:none;margin:0}
+.cni-asistente__enviar svg{width:20px;height:20px;transform:translate(-1px,1px)}
+.cni-asistente__abrir{position:relative}
+.cni-asistente__abrir:after{content:"";position:absolute;top:8px;right:9px;width:9px;height:9px;border:2px solid #fff;border-radius:50%;background:#22c55e;box-shadow:0 0 0 2px rgba(34,197,94,.22);animation:cni-en-linea 1.8s ease-in-out infinite}
+@keyframes cni-en-linea{50%{box-shadow:0 0 0 5px rgba(34,197,94,0)}}
+.cni-asistente__leer.is-leyendo .cni-asistente__leer-ecualizador{display:inline-flex}
+@media(prefers-reduced-motion:reduce){.cni-asistente__microfono.is-escuchando:after,.cni-asistente__leer-ecualizador i,.cni-asistente__abrir:after{animation:none!important}}
 </style>
 <section class="cni-asistente__ventana" role="dialog" aria-label="Asistente de inteligencia artificial" aria-modal="false">
     <header class="cni-asistente__cabecera">
@@ -113,7 +142,7 @@
             <span class="cni-asistente__nombre">{{ $nombreAsistente }} <span class="cni-asistente__insignia">IA</span></span>
             <span class="cni-asistente__estado {{ config('asistente.enabled') ? 'is-enabled' : 'is-disabled' }}">{{ config('asistente.enabled') ? 'Servicio habilitado · listo para ayudarte' : 'Servicio desactivado' }}</span>
         </span>
-        <button class="cni-asistente__cerrar" type="button" data-cerrar aria-label="Cerrar chat">×</button>
+        <button class="cni-asistente__cerrar" type="button" data-cerrar aria-label="Cerrar chat"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button>
     </header>
     <div class="cni-asistente__mensajes" data-mensajes aria-live="polite" aria-relevant="additions">
         <div class="cni-asistente__bienvenida" data-bienvenida>
@@ -127,8 +156,8 @@
     <div class="cni-asistente__pie">
         <form class="cni-asistente__form" data-form>
             <input class="cni-asistente__entrada" name="mensaje" maxlength="{{ $usuarioAsistente?->rol === 'admin' ? 1000 : 500 }}" required placeholder="Escribe tu pregunta…" autocomplete="off" aria-label="Escribe tu pregunta" @disabled(!config('asistente.enabled'))>
-            <button class="cni-asistente__microfono" type="button" data-microfono hidden aria-pressed="false" aria-label="Dictar por voz" title="Dictar por voz" @disabled(!config('asistente.enabled'))>🎤</button>
-            <button class="cni-asistente__enviar" type="submit" aria-label="Enviar mensaje" @disabled(!config('asistente.enabled'))>↑</button>
+            <button class="cni-asistente__microfono" type="button" data-microfono hidden aria-pressed="false" aria-label="Dictar por voz" title="Dictar por voz" @disabled(!config('asistente.enabled'))><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="6" height="10" rx="3"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5m-3 0h6"/></svg></button>
+            <button class="cni-asistente__enviar" type="submit" aria-label="Enviar mensaje" @disabled(!config('asistente.enabled'))><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 3-7.2 18-3.8-7-7-3.8L21 3Z"/><path d="M10 14 21 3"/></svg></button>
         </form>
         <p class="cni-asistente__nota">Asistente inteligente · Simulador CNI</p>
     </div>
@@ -154,25 +183,78 @@
     const Reconocimiento = window.SpeechRecognition || window.webkitSpeechRecognition || null;
     const sintesis = 'speechSynthesis' in window ? window.speechSynthesis : null;
     let lecturaActual = null;
+    let vozElegida = null;
+    const seleccionarVoz = () => {
+        const voces = sintesis?.getVoices() || [];
+        const grupos = [
+            voces.filter(voz => (voz.lang || '').toLowerCase() === 'es-pe'),
+            voces.filter(voz => ['es-419', 'es-us', 'es-mx'].includes((voz.lang || '').toLowerCase())),
+            voces.filter(voz => /^es(?:-|$)/i.test(voz.lang || '')),
+        ];
+        vozElegida = null;
+        for (const grupo of grupos) {
+            if (grupo.length) {
+                vozElegida = grupo.sort((a, b) => {
+                    const preferida = voz => /google|microsoft/i.test(voz.name || '') ? 1 : 0;
+                    return preferida(b) - preferida(a);
+                })[0];
+                break;
+            }
+        }
+    };
+    if (sintesis) {
+        seleccionarVoz();
+        sintesis.addEventListener('voiceschanged', seleccionarVoz);
+    }
+    const actualizarBotonLectura = (boton, activo) => {
+        boton.classList.toggle('is-leyendo', activo);
+        boton.setAttribute('aria-pressed', String(activo));
+        boton.setAttribute('aria-label', activo ? 'Detener lectura' : 'Escuchar respuesta');
+        boton.title = activo ? 'Detener lectura' : 'Escuchar respuesta';
+        boton.querySelector('.cni-asistente__leer-texto').textContent = activo ? 'Detener' : 'Escuchar';
+    };
     const detenerLectura = () => {
         sintesis?.cancel();
-        lecturaActual?.classList.remove('is-leyendo');
-        lecturaActual?.setAttribute('aria-pressed', 'false');
+        if (lecturaActual) actualizarBotonLectura(lecturaActual, false);
         lecturaActual = null;
+    };
+    const dividirEnFrases = texto => {
+        const frases = texto.match(/[^.!?\n]+[.!?]?/g) || [];
+        const trozos = [];
+        frases.forEach(frase => {
+            let pendiente = frase.trim();
+            while (pendiente.length > 180) {
+                let corte = pendiente.lastIndexOf(' ', 180);
+                if (corte <= 0) corte = 180;
+                trozos.push(pendiente.slice(0, corte).trim());
+                pendiente = pendiente.slice(corte).trim();
+            }
+            if (pendiente) trozos.push(pendiente);
+        });
+        return trozos;
     };
     const leer = (boton, texto) => {
         // Un segundo clic sobre la misma respuesta detiene la lectura.
         if (lecturaActual === boton) { detenerLectura(); return; }
         detenerLectura();
-        const voz = new SpeechSynthesisUtterance(texto);
-        voz.lang = 'es-PE';
-        const vozEspanol = sintesis.getVoices().find(v => (v.lang || '').toLowerCase().startsWith('es'));
-        if (vozEspanol) voz.voice = vozEspanol;
-        voz.onend = voz.onerror = () => { if (lecturaActual === boton) detenerLectura(); };
+        const frases = dividirEnFrases(texto);
+        if (!frases.length) return;
         lecturaActual = boton;
-        boton.classList.add('is-leyendo');
-        boton.setAttribute('aria-pressed', 'true');
-        sintesis.speak(voz);
+        actualizarBotonLectura(boton, true);
+        let pendientes = frases.length;
+        frases.forEach(frase => {
+            const voz = new SpeechSynthesisUtterance(frase);
+            voz.lang = 'es-PE';
+            voz.rate = 1.05;
+            if (vozElegida) voz.voice = vozElegida;
+            voz.onend = () => {
+                if (lecturaActual !== boton) return;
+                pendientes -= 1;
+                if (pendientes === 0) detenerLectura();
+            };
+            voz.onerror = () => { if (lecturaActual === boton) detenerLectura(); };
+            sintesis.speak(voz);
+        });
     };
     const mascotUrl = @json($mascotaAsistenteUrl);
     const accionesUrl = @json($accionesUrl);
@@ -200,7 +282,31 @@
             const escuchar = document.createElement('button');
             escuchar.type = 'button';
             escuchar.className = 'cni-asistente__leer';
-            escuchar.textContent = '🔊';
+            const svgNamespace = 'http://www.w3.org/2000/svg';
+            const icono = document.createElementNS(svgNamespace, 'svg');
+            icono.setAttribute('viewBox', '0 0 24 24');
+            icono.setAttribute('fill', 'none');
+            icono.setAttribute('stroke', 'currentColor');
+            icono.setAttribute('stroke-width', '1.8');
+            icono.setAttribute('stroke-linecap', 'round');
+            icono.setAttribute('stroke-linejoin', 'round');
+            icono.setAttribute('aria-hidden', 'true');
+            icono.setAttribute('focusable', 'false');
+            ['M11 5 6 9H3v6h3l5 4V5Z', 'M15.5 8.5a5 5 0 0 1 0 7', 'M19 5a10 10 0 0 1 0 14'].forEach(d => {
+                const path = document.createElementNS(svgNamespace, 'path');
+                path.setAttribute('d', d);
+                icono.appendChild(path);
+            });
+            escuchar.appendChild(icono);
+            const etiqueta = document.createElement('span');
+            etiqueta.className = 'cni-asistente__leer-texto';
+            etiqueta.textContent = 'Escuchar';
+            escuchar.appendChild(etiqueta);
+            const ecualizador = document.createElement('span');
+            ecualizador.className = 'cni-asistente__leer-ecualizador';
+            ecualizador.setAttribute('aria-hidden', 'true');
+            for (let i = 0; i < 3; i += 1) ecualizador.appendChild(document.createElement('i'));
+            escuchar.appendChild(ecualizador);
             escuchar.setAttribute('aria-label', 'Escuchar respuesta');
             escuchar.setAttribute('aria-pressed', 'false');
             escuchar.title = 'Escuchar respuesta';
@@ -213,38 +319,99 @@
     };
     // Dictado: rellena el campo para que el usuario revise antes de enviar.
     let dictado = null;
+    let dictadoActivo = false;
+    let temporizadorDictado = null;
+    const limpiarTemporizadorDictado = () => {
+        if (temporizadorDictado !== null) {
+            clearTimeout(temporizadorDictado);
+            temporizadorDictado = null;
+        }
+    };
+    const reiniciarTemporizadorDictado = () => {
+        limpiarTemporizadorDictado();
+        temporizadorDictado = setTimeout(() => {
+            temporizadorDictado = null;
+            if (!dictadoActivo) return;
+            dictadoActivo = false;
+            dictado?.stop();
+        }, 60000);
+    };
     const marcarDictado = activo => {
         mic.classList.toggle('is-escuchando', activo);
         mic.setAttribute('aria-pressed', activo ? 'true' : 'false');
         mic.setAttribute('aria-label', activo ? 'Detener dictado' : 'Dictar por voz');
         mic.title = activo ? 'Detener dictado' : 'Dictar por voz';
+        input.placeholder = activo ? 'Escuchando… habla ahora' : 'Escribe tu pregunta…';
     };
-    const detenerDictado = () => dictado?.stop();
+    const detenerDictado = () => {
+        dictadoActivo = false;
+        limpiarTemporizadorDictado();
+        dictado?.stop();
+    };
     if (Reconocimiento && mic) {
         mic.hidden = false;
         mic.addEventListener('click', () => {
-            if (dictado) { detenerDictado(); return; }
+            if (dictado && !dictadoActivo) return;
+            if (dictadoActivo) { detenerDictado(); return; }
             detenerLectura();
-            const base = input.value.trim() ? input.value.trimEnd() + ' ' : '';
+            let base = input.value.trim() ? input.value.trimEnd() + ' ' : '';
             dictado = new Reconocimiento();
+            const sesion = dictado;
+            dictadoActivo = true;
             dictado.lang = 'es-PE';
             dictado.interimResults = true;
-            dictado.continuous = false;
+            dictado.continuous = true;
             dictado.maxAlternatives = 1;
-            dictado.onstart = () => marcarDictado(true);
+            dictado.onstart = () => {
+                marcarDictado(true);
+                if (temporizadorDictado === null) reiniciarTemporizadorDictado();
+            };
             dictado.onresult = event => {
                 const texto = Array.from(event.results).map(r => r[0].transcript).join('');
                 input.value = (base + texto).slice(0, input.maxLength > 0 ? input.maxLength : 500);
+                reiniciarTemporizadorDictado();
             };
             dictado.onerror = event => {
                 if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+                    dictadoActivo = false;
+                    limpiarTemporizadorDictado();
                     add('Permite el uso del micrófono en tu navegador para dictar tu pregunta.', 'error');
-                } else if (event.error === 'no-speech') {
-                    add('No escuché nada. Pulsa el micrófono e inténtalo de nuevo.', 'error');
+                } else if (event.error === 'audio-capture') {
+                    dictadoActivo = false;
+                    limpiarTemporizadorDictado();
+                    add('No se pudo acceder al micrófono. Revisa el dispositivo e inténtalo de nuevo.', 'error');
+                } else if (event.error === 'network') {
+                    dictadoActivo = false;
+                    limpiarTemporizadorDictado();
+                    add('El dictado por voz necesita Google Chrome y conexión a internet. Puedes escribir tu pregunta.', 'error');
                 }
             };
-            dictado.onend = () => { dictado = null; marcarDictado(false); input.focus(); };
-            try { dictado.start(); } catch (_) { dictado = null; marcarDictado(false); }
+            dictado.onend = () => {
+                if (dictado !== sesion) return;
+                if (dictadoActivo) {
+                    base = input.value.trim() ? input.value.trimEnd() + ' ' : '';
+                    try { sesion.start(); } catch (_) {
+                        dictadoActivo = false;
+                        limpiarTemporizadorDictado();
+                        dictado = null;
+                        marcarDictado(false);
+                        input.focus();
+                        add('No se pudo reanudar el dictado. Inténtalo de nuevo.', 'error');
+                    }
+                    return;
+                }
+                limpiarTemporizadorDictado();
+                dictado = null;
+                marcarDictado(false);
+                input.focus();
+            };
+            try { sesion.start(); } catch (_) {
+                dictadoActivo = false;
+                limpiarTemporizadorDictado();
+                dictado = null;
+                marcarDictado(false);
+                add('No se pudo iniciar el dictado. Inténtalo de nuevo.', 'error');
+            }
         });
     }
     const addAccion = accion => {
@@ -315,10 +482,11 @@
     const sendMessage = async raw => {
         const mensaje = (raw || '').trim();
         if (!mensaje || mensaje.length > input.maxLength || send.disabled) return;
+        if (dictadoActivo) detenerDictado();
         welcome?.remove();
         add(mensaje, 'usuario');
         input.value = '';
-        detenerDictado(); input.disabled = send.disabled = true; if (mic) mic.disabled = true;
+        input.disabled = send.disabled = true; if (mic) mic.disabled = true;
         const waiting = document.createElement('div');
         waiting.className = 'cni-asistente__consultando';
         const avatar = document.createElement('span');
