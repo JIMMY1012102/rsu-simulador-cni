@@ -13,6 +13,7 @@ from mcp.server.fastmcp import FastMCP
 # El servidor se ejecuta como script desde agente/, por eso la importación es local.
 from guias import buscar_guia
 from acciones import TIPO_CREAR_ALUMNOS, parsear_alumnos
+from plan_estudio import armar_plan
 
 load_dotenv(Path(__file__).with_name(".env"))
 mcp = FastMCP("Simulador CNI")
@@ -97,6 +98,19 @@ if ROL == "estudiante":
         JOIN simulacros s ON s.id = aps.simulacro_id
         WHERE u.id = %s AND u.rol = 'estudiante'
     """
+
+    @mcp.tool(description=(
+        "Arma el plan de estudio semanal del estudiante a partir de su rendimiento por asignatura. "
+        "Recibe las horas semanales disponibles (usa 6 si no las indicó) y devuelve los días, "
+        "asignaturas, duraciones y actividades ya calculados. No recalcules las duraciones."
+    ))
+    def armar_plan_estudio(horas_semanales: float = 6) -> str:
+        estudiante()
+        rendimiento = json.loads(consultar_mi_rendimiento())
+        plan = armar_plan(rendimiento, horas_semanales)
+        for dia in plan.get("dias", []):
+            dia.pop("minutos", None)  # El modelo solo debe ver la duración ya formateada.
+        return json.dumps(plan, ensure_ascii=False, default=str)
 
     def resolver_intento_examen(intento_id: int = 0):
         """Valida que el intento sea propio y esté cerrado, después del bloqueo."""
