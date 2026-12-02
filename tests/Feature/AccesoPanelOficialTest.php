@@ -3,8 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\Usuario;
+use App\Support\PerfilExamenCni;
 use Database\Seeders\AreaPostulacionSeeder;
-use Database\Seeders\ExamenDemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -44,69 +44,57 @@ class AccesoPanelOficialTest extends TestCase
         ]);
     }
 
-    private function publicarSimulacroPara(string $codigo): int
+    private function bancoIndependiente(): void
     {
-        $this->seed(ExamenDemoSeeder::class);
-        $simulacro = (int) DB::table('simulacros')
-            ->where('nombre', ExamenDemoSeeder::SIMULACRO)->value('id');
-        $areaId = (int) DB::table('areas_postulacion')->where('codigo', $codigo)->value('id');
-
-        DB::table('area_postulacion_simulacro')->insert([
-            'area_postulacion_id' => $areaId,
-            'simulacro_id' => $simulacro,
-            'created_at' => now(), 'updated_at' => now(),
-        ]);
-
-        return $simulacro;
+        foreach (PerfilExamenCni::CURSOS as [$nombre, $bloque]) {
+            $area = DB::table('areas')->insertGetId(['nombre' => $nombre, 'bloque' => $bloque, 'activo' => true]);
+            $tema = DB::table('temas')->insertGetId(['area_id' => $area, 'nombre' => $nombre, 'activo' => true]);
+            for ($i = 0; $i < 30; $i++) {
+                $pregunta = DB::table('preguntas')->insertGetId([
+                    'tema_id' => $tema, 'enunciado' => $nombre.' pregunta '.$i,
+                    'nivel' => 'intermedio', 'solucion' => 'Solución', 'activo' => true,
+                ]);
+                foreach (['A', 'B', 'C', 'D', 'E'] as $letra) {
+                    DB::table('alternativas')->insert([
+                        'pregunta_id' => $pregunta, 'letra' => $letra,
+                        'texto' => 'Alternativa '.$letra, 'es_correcta' => $letra === 'A',
+                    ]);
+                }
+            }
+        }
     }
 
-    public function test_alumno_inicia_un_simulacro_real_desde_el_boton_de_su_portada(): void
+    public function test_alumno_inicia_examen_independiente_desde_el_boton_de_su_portada(): void
     {
         $alumno = $this->usuario('estudiante', 'B');
-        $simulacro = $this->publicarSimulacroPara('B');
+        $this->bancoIndependiente();
 
         $this->actingAs($alumno, 'web')->get(route('alumno.panel'))
             ->assertOk()
             ->assertSee('Dar examen')
-            ->assertSee(route('examen.iniciar', ['simulacro' => $simulacro]), false)
-            ->assertSee(ExamenDemoSeeder::SIMULACRO);
+            ->assertSee(route('examen.independiente'), false);
 
-        $respuesta = $this->post(route('examen.iniciar', ['simulacro' => $simulacro]));
+        $respuesta = $this->post(route('examen.independiente'));
         $intento = DB::table('intentos')->where('usuario_id', $alumno->id)->first();
 
         $this->assertNotNull($intento);
         $this->assertSame('en_curso', $intento->estado);
-        $this->assertSame($simulacro, (int) $intento->simulacro_id);
         $respuesta->assertRedirect(route('examen', ['intento' => $intento->id]));
-
-        // Un segundo clic no crea otro intento del mismo simulacro.
-        $this->post(route('examen.iniciar', ['simulacro' => $simulacro]))
-            ->assertRedirect(route('examen', ['intento' => $intento->id]));
-        $this->assertSame(1, DB::table('intentos')
-            ->where('usuario_id', $alumno->id)->where('simulacro_id', $simulacro)->count());
-    }
-
-    public function test_alumno_de_otra_area_no_puede_iniciar_el_simulacro(): void
-    {
-        $simulacro = $this->publicarSimulacroPara('B');
-        $alumno = $this->usuario('estudiante', 'E');
-
-        $this->actingAs($alumno, 'web')->get(route('alumno.panel'))
-            ->assertOk()
-            ->assertSee('Aún no hay simulacros disponibles para tu área.');
-
-        $this->post(route('examen.iniciar', ['simulacro' => $simulacro]))
-            ->assertSessionHasErrors();
-        $this->assertSame(0, DB::table('intentos')
-            ->where('usuario_id', $alumno->id)->count());
+        $this->post(route('examen.independiente'))->assertRedirect(route('examen', ['intento' => $intento->id]));
+        $this->assertSame(1, DB::table('intentos')->where('usuario_id', $alumno->id)->count());
     }
 
     public function test_panel_superadmin_esta_disponible_solo_para_rol_admin(): void
     {
         $admin = $this->usuario('admin');
+        // admin.inicio redirige intencionalmente a admin.subtemas.index (commit c498761).
         $this->actingAs($admin, 'web')
             ->get(route('admin.inicio'))
-            ->assertOk()->assertSee('Panel del administrador')
+            ->assertRedirect(route('admin.subtemas.index'));
+
+        $this->followingRedirects()
+            ->get(route('admin.inicio'))
+            ->assertOk()
             ->assertSee('Banco de preguntas');
 
         $estudiante = $this->usuario('estudiante');

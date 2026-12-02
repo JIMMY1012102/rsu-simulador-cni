@@ -5,7 +5,7 @@
 | Campo | Definición |
 |---|---|
 | Identidad | Laravel envía rol e ID desde la sesión autenticada; Gemini no elige identidad. |
-| Herramientas MCP | Cinco herramientas de solo lectura: resultados, rendimiento, progreso, simulacros y banco académico. |
+| Herramientas MCP | Cuatro herramientas de solo lectura: resultados, rendimiento, progreso y banco académico. |
 | Datos propios | Solo intentos y respuestas del usuario autenticado. |
 | Catálogo académico | Solo asignaturas vinculadas a simulacros asociados al área de postulación/carrera del estudiante. |
 | Preguntas | Solo preguntas activas, temas activos y áreas activas. |
@@ -19,8 +19,7 @@
 1. `consultar_mis_resultados(limite)`: últimos intentos calificados propios, con puntaje y desglose.
 2. `consultar_mi_rendimiento()`: promedios por asignatura y cantidades de respuestas.
 3. `consultar_mi_progreso(limite)`: temas de su área, preguntas disponibles/respondidas y aciertos.
-4. `consultar_mis_simulacros(estado, limite)`: `disponibles`, `proximos` o `historial`, limitado al área/carrera del estudiante.
-5. `consultar_banco_academico(tema, nivel, buscar, incluir_solucion, limite)`: preguntas y alternativas; la solución y clave se omiten salvo solicitud de explicación.
+4. `consultar_banco_academico(tema, nivel, buscar, incluir_solucion, limite)`: preguntas y alternativas; la solución y clave se omiten salvo solicitud de explicación.
 
 ## Configuración de modelos Gemini
 
@@ -32,7 +31,16 @@
 
 ## Asistente del superadministrador
 
-Se conserva el asistente admin existente y sus cinco herramientas: `resumen_general`, `estado_del_banco_de_preguntas`, `simulacros_recientes`, `rendimiento_por_seccion` y `preguntas_mas_falladas`. Todas son SELECT de solo lectura y no consultan contraseñas.
+El Super_Admin dispone de herramientas MCP de supervisión y diagnóstico, todas de solo lectura:
+
+- Panel ejecutivo y actividad: `panel_superadmin`, `actividad_plataforma`, `intentos_atrapados`.
+- Cuentas y acompañamiento: `buscar_usuarios`, `ficha_estudiante`, `estudiantes_sin_actividad`, `estudiantes_en_riesgo`, `resumen_docentes`.
+- Rendimiento: `rendimiento_por_asignatura`, `rendimiento_por_seccion`, `preguntas_mas_falladas`, `resumen_por_area_postulacion`.
+- Banco y catálogo: `cobertura_catalogo_academico`, `auditar_banco_preguntas`.
+- Simulacros: `simulacros_operativos`, `detalle_simulacro`, `simulacros_recientes`.
+- Guía de procesos del panel: `guia_proceso` (contenido en `agente/guias_admin.json`).
+
+El guard MCP verifica tanto el rol `admin` como que el ID autenticado corresponda a la cuenta única `Super_Admin`. No consulta contraseñas, hashes, tokens ni claves API. Para el inventario de parámetros y preguntas de uso, consulta `agente/GUIA-SUPERADMIN.md`. Las operaciones de escritura continúan exclusivamente en el panel Laravel `/administracion`, salvo el registro de 1 a 7 alumnos por mensaje, que el agente solo propone y Laravel ejecuta cuando el administrador pulsa Confirmar en el chat.
 
 ## Asistente docente
 
@@ -51,3 +59,9 @@ El dataset `DEMO FICTICIO - Muestra de resultados docentes` se carga explícitam
 - El usuario SQL de agente debe permanecer de solo lectura en MariaDB.
 - El modelo no recibe contraseña, remember token ni datos de autenticación.
 - Las herramientas limitan resultados y parametrizan los valores recibidos.
+
+
+## Voz (dictado y lectura)
+- 🎤 **Dictar:** convierte la voz en texto dentro del campo; no envía solo, el usuario revisa y pulsa Enviar. Usa la API de reconocimiento del navegador (Chrome y Edge; en Firefox el botón no aparece). Requiere HTTPS y permiso de micrófono. En Chrome el audio se procesa en servidores de Google.
+- 🔊 **Escuchar:** lee en voz alta cada respuesta del asistente con la síntesis de voz del navegador; un segundo clic la detiene.
+- Sin costo ni cuota de Gemini: no hay procesamiento de audio en el servidor.

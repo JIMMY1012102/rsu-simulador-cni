@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Usuario;
 use App\Services\IntentoService;
+use App\Support\PerfilExamenCni;
 use Database\Seeders\AreaPostulacionSeeder;
 use Database\Seeders\SimulacrosCincoAreasDemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -19,6 +20,29 @@ class CincoAreasMariaDBTest extends TestCase
         parent::setUp();
         $this->seed(AreaPostulacionSeeder::class);
         $this->seed(SimulacrosCincoAreasDemoSeeder::class);
+    }
+
+    private function crearBancoIndependiente(): void
+    {
+        foreach (PerfilExamenCni::CURSOS as $prefijo => [$nombre, $bloque]) {
+            DB::table('areas')->updateOrInsert(['nombre' => $nombre], ['bloque' => $bloque, 'activo' => true]);
+            $area = (int) DB::table('areas')->where('nombre', $nombre)->value('id');
+            DB::table('temas')->updateOrInsert(['area_id' => $area, 'nombre' => $nombre], ['activo' => true]);
+            $tema = (int) DB::table('temas')->where('area_id', $area)->where('nombre', $nombre)->value('id');
+            $cantidad = max(array_map(fn ($d) => $d[$prefijo] ?? 0, PerfilExamenCni::DISTRIBUCION)) + 5;
+            for ($i = 0; $i < $cantidad; $i++) {
+                $pregunta = DB::table('preguntas')->insertGetId([
+                    'tema_id' => $tema, 'enunciado' => $nombre.' pregunta '.$i,
+                    'nivel' => 'intermedio', 'solucion' => 'Solución', 'activo' => true,
+                ]);
+                foreach (['A', 'B', 'C', 'D', 'E'] as $letra) {
+                    DB::table('alternativas')->insert([
+                        'pregunta_id' => $pregunta, 'letra' => $letra,
+                        'texto' => 'Alternativa '.$letra, 'es_correcta' => $letra === 'A',
+                    ]);
+                }
+            }
+        }
     }
 
     public function test_usa_mariadb_real_cuando_ci_lo_exige(): void
@@ -64,6 +88,7 @@ class CincoAreasMariaDBTest extends TestCase
 
     public function test_login_area_guardada_examen_y_resultados_del_alumno_con_datos_reales(): void
     {
+        $this->crearBancoIndependiente();
         $alumno = Usuario::create([
             'nombres' => 'Estudiante', 'apellidos' => 'Integración',
             'usuario' => 'alumno_test', 'password' => 'ClaveCNI2026!',
@@ -77,14 +102,13 @@ class CincoAreasMariaDBTest extends TestCase
         $this->post(route('alumno.area.guardar'), ['area_id' => $ingenieria])
             ->assertRedirect(route('alumno.panel'));
 
-        $nombre = SimulacrosCincoAreasDemoSeeder::PREFIJO.'C';
-        $this->get(route('alumno.panel'))->assertOk()->assertSee($nombre)
-            ->assertDontSee(SimulacrosCincoAreasDemoSeeder::PREFIJO.'E');
+        $this->assertDatabaseHas('usuarios', ['id' => $alumno->id, 'area_postulacion_id' => $ingenieria]);
+        $this->get(route('alumno.panel'))->assertOk()->assertSee('Dar examen');
 
-        $simulacro = DB::table('simulacros')->where('nombre', $nombre)->value('id');
-        $this->post(route('examen.iniciar', $simulacro))->assertRedirect();
+        $respuesta = $this->post(route('examen.independiente'));
         $intento = DB::table('intentos')->where('usuario_id', $alumno->id)->first();
-        $this->assertSame(20, (int) $intento->total_preguntas);
+        $this->assertSame(100, (int) $intento->total_preguntas);
+        $respuesta->assertRedirect(route('examen', $intento->id));
         $this->get(route('examen', $intento->id))->assertOk();
 
         $pregunta = app(IntentoService::class)->preguntas($intento->id)->first();
@@ -101,40 +125,6 @@ class CincoAreasMariaDBTest extends TestCase
         $this->post('/logout')->assertRedirect('/login');
         $this->post('/login', ['usuario' => 'alumno_test', 'password' => 'ClaveCNI2026!'])
             ->assertRedirect(route('alumno.panel'));
-        $this->get(route('alumno.panel'))->assertOk()->assertSee($nombre);
-    }
-
-    public function test_un_area_ya_elegida_no_ve_ni_inicia_simulacros_genericos_sin_asignacion(): void
-    {
-        $alumno = Usuario::create([
-            'nombres' => 'Estudiante', 'apellidos' => 'Test',
-            'usuario' => 'alumno_area', 'password' => 'ClaveCNI2026!',
-            'rol' => 'estudiante', 'activo' => true,
-            'area_postulacion_id' => DB::table('areas_postulacion')->where('codigo', 'C')->value('id'),
-        ]);
-
-        $simulacro = DB::table('simulacros')
-            ->where('nombre', \Database\Seeders\ExamenDemoSeeder::SIMULACRO)->value('id');
-        $this->actingAs($alumno, 'web')
-            ->get(route('alumno.panel'))->assertDontSee(\Database\Seeders\ExamenDemoSeeder::SIMULACRO);
-        $this->post(route('examen.iniciar', $simulacro))
-            ->assertSessionHasErrors('simulacro_id');
-        $this->assertSame(0, DB::table('intentos')->where('usuario_id', $alumno->id)->count());
-    }
-
-    public function test_el_servidor_rechaza_iniciar_examen_de_otra_area(): void
-    {
-        $alumno = Usuario::create([
-            'nombres' => 'Estudiante', 'apellidos' => 'Test',
-            'usuario' => 'alumno_derecho', 'password' => 'ClaveCNI2026!',
-            'rol' => 'estudiante', 'activo' => true,
-            'area_postulacion_id' => DB::table('areas_postulacion')->where('codigo', 'E')->value('id'),
-        ]);
-
-        $simulacro = DB::table('simulacros')
-            ->where('nombre', SimulacrosCincoAreasDemoSeeder::PREFIJO.'C')->value('id');
-        $this->actingAs($alumno, 'web')
-            ->post(route('examen.iniciar', $simulacro))->assertSessionHasErrors('carrera_id');
-        $this->assertSame(0, DB::table('intentos')->where('usuario_id', $alumno->id)->count());
+        $this->get(route('alumno.panel'))->assertOk()->assertSee('Dar examen');
     }
 }

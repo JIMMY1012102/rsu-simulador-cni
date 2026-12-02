@@ -37,6 +37,5 @@ class DespliegueSeguroAlumnoTest extends TestCase
         $this->get(route('alumno.elegir-area'))->assertNotFound();
         $this->get(route('alumno.panel'))->assertNotFound();
         $this->get(route('examen', ['intento' => 1]))->assertNotFound();
-        $this->post(route('examen.iniciar', ['simulacro' => 1]))->assertNotFound();
     }
 }

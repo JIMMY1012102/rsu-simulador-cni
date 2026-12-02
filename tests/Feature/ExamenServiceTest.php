@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Usuario;
 use App\Services\IntentoService;
+use App\Services\ResultadoService;
 use Database\Seeders\ExamenDemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -103,16 +104,14 @@ class ExamenServiceTest extends TestCase
         $this->assertSame(1, $respuestas->whereNotNull('alternativa_id')->count());
     }
 
-    public function test_el_endpoint_mostrar_conserva_el_formato_de_respuestas(): void
+    public function test_resultado_mostrar_conserva_el_formato_del_endpoint(): void
     {
         $intento = $this->iniciar();
-        $this->post('/login', ['usuario' => 'alumno', 'password' => 'PruebaExamen123!'])->assertRedirect('/alumno/elegir-area');
-
-        $this->getJson("/api/intentos/{$intento->id}")->assertOk()
-            ->assertJsonCount(40, 'data.respuestas')
-            ->assertJsonStructure(['data' => [
-                'respuestas' => [['id', 'pregunta_id', 'orden', 'alternativa_id', 'respondida_en']],
-                'preguntas' => [['id', 'enunciado', 'area', 'tema', 'bloque', 'alternativas']],
-            ]]);
+        $this->servicio->finalizar($intento->id, $this->alumno->id);
+        $resultado = app(ResultadoService::class)->mostrar($intento->id);
+        $this->assertSame(['correctas', 'incorrectas', 'en_blanco', 'doble_marca', 'puntaje_total'], array_keys($resultado['totales']));
+        $this->assertSame($intento->id, $resultado['intento_id']);
+        $this->assertArrayHasKey('resultados_area', $resultado);
+        $this->assertObjectHasProperty('area_nombre', $resultado['resultados_area'][0]);
     }
 }

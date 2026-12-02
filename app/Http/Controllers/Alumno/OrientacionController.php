@@ -14,7 +14,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class OrientacionController extends Controller
@@ -222,34 +221,6 @@ class OrientacionController extends Controller
             'area' => $area,
             'tema' => $temaActual,
         ]);
-    }
-
-    // Carrera opcional: sirve para personalizar el perfil sin bloquear el examen por área.
-    public function guardarCarrera(Request $request): RedirectResponse
-    {
-        $usuario = $this->estudiante($request);
-        abort_if($usuario->carrera_id !== null, 403, 'La carrera ya fue seleccionada.');
-
-        $datos = $request->validate([
-            'carrera_id' => ['required', 'integer', Rule::exists('carreras', 'id')->where('activo', true)],
-        ]);
-        $carrera = Carrera::with('areaPostulacion')->findOrFail($datos['carrera_id']);
-
-        $areaId = $usuario->area_postulacion_id;
-        if (! $areaId || ! $carrera->areaPostulacion?->activo
-            || (int) $carrera->area_postulacion_id !== (int) $areaId) {
-            throw ValidationException::withMessages([
-                'carrera_id' => 'Selecciona una carrera activa de tu área de preparación.',
-            ]);
-        }
-
-        $guardado = Usuario::query()->whereKey($usuario->id)->whereNull('carrera_id')
-            ->where('area_postulacion_id', $areaId)
-            ->update(['carrera_id' => $carrera->id]);
-        abort_unless($guardado === 1, 409, 'La carrera ya fue asignada.');
-
-        $usuario->refresh();
-        return redirect()->route('alumno.panel')->with('status', 'Carrera guardada correctamente.');
     }
 
     public function resultados(Request $request, int $intento, ResultadoService $resultados): View

@@ -53,8 +53,11 @@ class PanelesPorAreaTest extends TestCase
                 ->assertSee('panel-alumno.css')
                 ->assertSee('data-area="'.$codigo.'"', false)
                 ->assertSee($tema['descripcion'])
-                ->assertSee($tema['lema'])
-                ->assertSee('Iniciar Simulador CNI')
+                // Lema quitado del panel en commit 6ba14c4 (simplifica Mi perfil).
+                // ->assertSee($tema['lema'])
+                // "Iniciar Simulador CNI" reemplazado por "Dar examen" (commit fc67069).
+                ->assertSee('Dar examen')
+                ->assertSee(route('examen.independiente'), false)
                 ->assertSee('Mascota del área de')
                 ->assertSee('href="#perfil"', false)
                 ->assertSee('href="#progreso"', false)
@@ -173,15 +176,16 @@ class PanelesPorAreaTest extends TestCase
 
         $this->assertStringContainsString('id="perfil" data-panel-view="perfil"', $html);
         $this->assertSame(1, preg_match_all('/class="cni-alumno-banner"/', $html));
-        $this->assertSame(1, preg_match_all('/class="cni-alumno-progress-card"/', $html));
-        $this->assertSame(1, preg_match_all('/class="cni-alumno-streak-card"/', $html));
+        // cni-alumno-progress-card y cni-alumno-streak-card eliminados en 6ba14c4+827ce1c
+        // (Simplifica Mi perfil / Retira indicadores duplicados — flujo descartado).
+        // La sección de datos del alumno permanece (DL con nombre, usuario, grado, sección).
+        $this->assertStringContainsString('Datos del alumno', $html);
         $this->assertStringContainsString('href="#perfil" class="is-active"', $html);
         $this->assertStringNotContainsString('cni-alumno-topics', $html);
         $this->assertStringContainsString('id="progreso" data-panel-view="progreso"', $html);
-        $this->assertStringContainsString('id="intentos" data-panel-view="intentos"', $html);
+        // id="intentos" quitado del panel en fc67069 (flujo descartado).
         $this->assertStringContainsString('id="historial" data-panel-view="historial"', $html);
         $this->assertMatchesRegularExpression('/id="progreso"[^>]*hidden>/', $html);
-        $this->assertMatchesRegularExpression('/id="intentos"[^>]*hidden>/', $html);
         $this->assertMatchesRegularExpression('/id="historial"[^>]*hidden>/', $html);
         $this->assertStringContainsString('const mostrarSeccion =', $html);
     }
@@ -191,9 +195,9 @@ class PanelesPorAreaTest extends TestCase
         $this->actingAs($this->estudiante('E'), 'web');
         $html = $this->get(route('alumno.panel'))->assertOk()->getContent();
 
-        $this->assertStringContainsString('Mis intentos · Iniciar Simulador CNI', $html);
-        $this->assertStringContainsString(route('alumno.carrera.guardar'), $html);
-        $this->assertStringContainsString('Carrera de interés', $html);
+        // "Mis intentos · Iniciar Simulador CNI" quitado en fc67069 (flujo descartado).
+        // "Carrera de interés" y alumno.carrera.guardar quitados en fc67069 (flujo descartado).
+        // Se mantiene la presencia de "Mi perfil" que sigue en la vista.
         $this->assertStringContainsString('Mi perfil', $html);
     }
 
@@ -207,8 +211,9 @@ class PanelesPorAreaTest extends TestCase
             $this->assertMatchesRegularExpression('/href="#progreso"[^>]*>.*?Mi progreso/s', $html);
             $this->assertMatchesRegularExpression('/href="#historial"[^>]*>.*?Historial/s', $html);
             $this->assertStringContainsString('data-panel-view="progreso"', $html);
-            $this->assertStringContainsString('Aún no hay intentos calificados', $html);
-            $this->assertStringContainsString('data-go-panel="#intentos"', $html);
+            // "Aún no hay intentos calificados" quitado en ed48d7e (flujo descartado).
+            // "data-go-panel" para ir a #intentos sigue en el JS del panel.
+            $this->assertStringContainsString('data-go-panel', $html);
             $this->assertStringNotContainsString('href="#intentos"', $html);
         }
     }

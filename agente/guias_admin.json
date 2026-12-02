@@ -1,0 +1,166 @@
+{
+  "version": 1,
+  "procesos": [
+    {
+      "id": "importar_alumnos",
+      "titulo": "Agregar alumnos (importación por Excel)",
+      "alias": ["agregar alumnos", "agrego alumnos", "registrar alumnos", "matricular", "importar alumnos", "cargar alumnos", "subir alumnos", "nuevo alumno", "crear alumno", "alumnos"],
+      "disponible": true,
+      "ruta": "/administracion/alumnos",
+      "menu": "Menú lateral › ALUMNOS › Importar alumnos",
+      "requisitos": [
+        "Debe existir al menos una sección activa; si no, la página muestra «No hay secciones activas. Configúralas antes de importar.».",
+        "Archivo .xlsx de hasta 5 MB."
+      ],
+      "pasos": [
+        "Entra a «Importar alumnos» y descarga la plantilla de Excel desde esa misma página.",
+        "Completa una fila por alumno con DNI (8 dígitos, conservando los ceros iniciales), Apellidos, Nombres, Grado y Sección. No cambies ni repitas los encabezados.",
+        "Pulsa «Seleccionar» y elige el archivo.",
+        "Pulsa «Validar». Se revisan todas las filas y, si hay problemas, se listan con su número de fila.",
+        "Si no hay errores, pulsa «Confirmar importación». Se registran todos los alumnos del archivo o ninguno."
+      ],
+      "resultado": [
+        "El usuario se genera solo con el primer nombre y el primer apellido sin tildes (por ejemplo, Juan_Perez); si ya existe, se agrega _2, _3, etc.",
+        "La contraseña inicial de cada alumno es su DNI.",
+        "Los alumnos quedan activos en la sección indicada y aparecen en «Alumnos registrados»."
+      ],
+      "advertencias": [
+        "Si modificas el archivo después de validarlo, vuelve a validarlo antes de confirmar.",
+        "Se permiten hasta 6 validaciones o importaciones por minuto."
+      ],
+      "errores": [
+        {"mensaje": "El DNI debe contener exactamente 8 dígitos", "solucion": "Escribe el DNI con 8 dígitos. En Excel, da formato de Texto a la columna DNI para no perder los ceros iniciales."},
+        {"mensaje": "grado y sección no corresponden a una sección activa", "solucion": "Usa exactamente el grado y la sección de una sección activa (respeta mayúsculas y símbolos como «5.º»)."},
+        {"mensaje": "ya hay un alumno con los mismos nombres y apellidos en esta sección", "solucion": "El alumno ya está registrado o está repetido en el archivo. Quita la fila duplicada."},
+        {"mensaje": "nombres y apellidos deben contener letras para generar el usuario", "solucion": "Revisa que Nombres y Apellidos no estén vacíos ni contengan solo números o símbolos."},
+        {"mensaje": "Conserva los encabezados: DNI, Apellidos, Nombres, Grado y Sección", "solucion": "Vuelve a descargar la plantilla y copia los datos sin modificar la fila de encabezados."},
+        {"mensaje": "Hay encabezados repetidos", "solucion": "Deja una sola columna por encabezado, como en la plantilla."},
+        {"mensaje": "Valida el archivo seleccionado antes de confirmar la importación", "solucion": "Pulsa «Validar» con el mismo archivo y luego «Confirmar importación»."},
+        {"mensaje": "Los usuarios disponibles cambiaron", "solucion": "Otro registro ocupó un nombre de usuario. Pulsa «Validar» otra vez y confirma."},
+        {"mensaje": "Una sección cambió", "solucion": "Una sección se modificó o desactivó mientras importabas. Valida otra vez el archivo."}
+      ]
+    },
+    {
+      "id": "importar_preguntas",
+      "titulo": "Agregar preguntas al banco (importación por Excel)",
+      "alias": ["importar preguntas", "cargar preguntas", "cargo preguntas", "subir preguntas", "agregar preguntas", "agrego preguntas", "nuevas preguntas", "excel de preguntas", "importar excel", "plantilla de preguntas"],
+      "disponible": true,
+      "ruta": "/administracion/importar-excel",
+      "menu": "Menú lateral › BANCO DE PREGUNTAS › Importar Excel",
+      "requisitos": [
+        "Archivo .xlsx de hasta 50 MB con una hoja llamada «Banco de preguntas».",
+        "Encabezados: Código | Curso | Pregunta (imagen) | A | B | C | D | E | Respuesta correcta.",
+        "La imagen de la pregunta va pegada en la columna «Pregunta (imagen)»; cada alternativa A–E puede ser texto o imagen.",
+        "El Código es único y empieza con el prefijo del curso seguido de guion bajo (por ejemplo, AL_15). Prefijos válidos: AM Habilidad Matemática, AV Razonamiento Verbal, IN Inglés, AR Aritmética, AL Álgebra, GE Geometría, TR Trigonometría, FI Física, QU Química, BI Biología, LE Lenguaje, LI Literatura, PS Psicología, CV Educación Cívica, EC Economía, HP Historia del Perú, HU Historia Universal, GG Geografía, FL Filosofía y Lógica, CG Cultura General."
+      ],
+      "pasos": [
+        "Entra a «Importar Excel» y descarga la plantilla desde esa misma página.",
+        "Completa una fila por pregunta: Código, Curso, la imagen de la pregunta, las alternativas A–E y la letra en «Respuesta correcta».",
+        "Pulsa «Seleccionar» y elige el archivo.",
+        "Pulsa «Validar» y corrige lo que se indique.",
+        "Pulsa «Confirmar importación» y revisa la sección «Resultado de la importación»."
+      ],
+      "resultado": [
+        "Las preguntas quedan activas en el banco y pueden salir en los exámenes de las áreas que usan ese curso.",
+        "Las imágenes se guardan en el servidor; si no se ven, el equipo técnico debe ejecutar «php artisan storage:link»."
+      ],
+      "advertencias": [
+        "Una pregunta que ya fue usada en exámenes no se puede reemplazar: para una versión nueva usa un código nuevo.",
+        "Se permiten hasta 6 validaciones o importaciones por minuto."
+      ],
+      "errores": [
+        {"mensaje": "No se pudo abrir el archivo Excel", "solucion": "Guarda el archivo como Libro de Excel (.xlsx) y vuelve a intentarlo."},
+        {"mensaje": "El contenido del Excel es demasiado grande", "solucion": "Divide las preguntas en varios archivos más pequeños."},
+        {"mensaje": "Revisa la hoja «Banco de preguntas» y sus encabezados", "solucion": "La hoja debe llamarse exactamente «Banco de preguntas» y conservar los encabezados de la plantilla."},
+        {"mensaje": "El Excel no contiene filas de preguntas", "solucion": "Agrega al menos una fila de pregunta debajo de los encabezados."},
+        {"mensaje": "Hay códigos repetidos en el Excel", "solucion": "Usa un código distinto para cada pregunta."},
+        {"mensaje": "Código de curso no reconocido", "solucion": "El código debe empezar con un prefijo válido seguido de guion bajo (por ejemplo, FI_3). Revisa la lista de prefijos en los requisitos."},
+        {"mensaje": "El archivo incluye preguntas usadas en exámenes", "solucion": "Esas preguntas ya tienen respuestas de alumnos. Usa códigos nuevos para sus nuevas versiones."},
+        {"mensaje": "Valida el archivo seleccionado antes de confirmar la importación", "solucion": "Pulsa «Validar» con el mismo archivo y luego «Confirmar importación»."}
+      ]
+    },
+    {
+      "id": "consultar_preguntas",
+      "titulo": "Buscar y revisar preguntas del banco",
+      "alias": ["buscar preguntas", "buscar una pregunta", "busco una pregunta", "ver preguntas", "filtrar preguntas", "lista de preguntas", "revisar preguntas", "encontrar una pregunta"],
+      "disponible": true,
+      "ruta": "/administracion/preguntas",
+      "menu": "Menú lateral › BANCO DE PREGUNTAS › Preguntas",
+      "requisitos": [],
+      "pasos": [
+        "Entra a «Preguntas».",
+        "Usa los filtros Categoría, Curso y Estado (activo/inactivo), o escribe en «Buscar» parte del enunciado, el código o el ID.",
+        "Pulsa «Filtrar».",
+        "Abre una pregunta de la lista para ver su detalle."
+      ],
+      "resultado": ["Se muestra la lista filtrada con el código, el enunciado o la imagen y el estado de cada pregunta."],
+      "advertencias": [],
+      "errores": []
+    },
+    {
+      "id": "desactivar_pregunta",
+      "titulo": "Desactivar una pregunta",
+      "alias": ["desactivar", "desactivo", "eliminar una pregunta", "elimino una pregunta", "borrar una pregunta", "borro una pregunta", "quitar una pregunta", "quito una pregunta", "quitar pregunta", "dar de baja una pregunta"],
+      "disponible": true,
+      "ruta": "/administracion/preguntas",
+      "menu": "Menú lateral › BANCO DE PREGUNTAS › Preguntas",
+      "requisitos": [],
+      "pasos": [
+        "Entra a «Preguntas» y localiza la pregunta con los filtros o «Buscar».",
+        "En su fila, pulsa «Desactivar» y confirma."
+      ],
+      "resultado": [
+        "La pregunta deja de salir en exámenes nuevos.",
+        "No se borra: se conserva su historial y los resultados de los alumnos que ya la respondieron."
+      ],
+      "advertencias": [],
+      "errores": []
+    },
+    {
+      "id": "vaciar_banco",
+      "titulo": "Vaciar todo el banco de preguntas",
+      "alias": ["borrar todo", "borro todo", "vacio el banco", "vaciar banco", "vaciar el banco", "borrar banco", "borrar el banco", "eliminar todas las preguntas", "reiniciar banco", "reiniciar ids"],
+      "disponible": true,
+      "ruta": "/administracion/preguntas",
+      "menu": "Menú lateral › BANCO DE PREGUNTAS › Preguntas",
+      "requisitos": ["Hacer antes un respaldo de la base de datos: la acción no se puede deshacer."],
+      "pasos": [
+        "Entra a «Preguntas».",
+        "En el bloque de borrado total, escribe exactamente BORRAR TODO.",
+        "Pulsa «Borrar todo y reiniciar IDs»."
+      ],
+      "resultado": ["El banco queda vacío y los IDs vuelven a empezar desde 1."],
+      "advertencias": [
+        "IRREVERSIBLE: además de las preguntas y alternativas, borra TODOS los intentos, respuestas y resultados de TODOS los alumnos, y las imágenes del banco.",
+        "Solo se permite 3 veces cada 10 minutos."
+      ],
+      "errores": []
+    },
+    {
+      "id": "ver_categorias",
+      "titulo": "Ver las categorías (temas) del banco",
+      "alias": ["categorias", "ver categorias", "subtemas", "temas del banco", "cuantas preguntas hay por tema"],
+      "disponible": true,
+      "ruta": "/administracion/subtemas",
+      "menu": "Menú lateral › BANCO DE PREGUNTAS › Categorías",
+      "requisitos": [],
+      "pasos": ["Entra a «Categorías». Es la página de inicio de /administracion."],
+      "resultado": ["Muestra las categorías del banco con su total. Es solo de consulta."],
+      "advertencias": [],
+      "errores": []
+    },
+    {
+      "id": "catalogo_y_secciones",
+      "titulo": "Crear asignaturas, temas, carreras, secciones o docentes",
+      "alias": ["asignatura", "agregar tema", "crear tema", "nuevo tema", "carrera", "seccion", "secciones", "docente", "docentes", "profesor", "catalogo"],
+      "disponible": false,
+      "ruta": null,
+      "menu": null,
+      "requisitos": [],
+      "pasos": [],
+      "resultado": [],
+      "advertencias": ["Esta operación no está disponible en el panel de administración actual. Solicítala al equipo técnico del proyecto."],
+      "errores": []
+    }
+  ]
+}
