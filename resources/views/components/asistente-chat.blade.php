@@ -351,10 +351,12 @@
     if (Reconocimiento && mic) {
         mic.hidden = false;
         mic.addEventListener('click', () => {
+            if (dictado && !dictadoActivo) return;
             if (dictadoActivo) { detenerDictado(); return; }
             detenerLectura();
             let base = input.value.trim() ? input.value.trimEnd() + ' ' : '';
             dictado = new Reconocimiento();
+            const sesion = dictado;
             dictadoActivo = true;
             dictado.lang = 'es-PE';
             dictado.interimResults = true;
@@ -378,12 +380,17 @@
                     dictadoActivo = false;
                     limpiarTemporizadorDictado();
                     add('No se pudo acceder al micrófono. Revisa el dispositivo e inténtalo de nuevo.', 'error');
+                } else if (event.error === 'network') {
+                    dictadoActivo = false;
+                    limpiarTemporizadorDictado();
+                    add('El dictado por voz necesita Google Chrome y conexión a internet. Puedes escribir tu pregunta.', 'error');
                 }
             };
             dictado.onend = () => {
+                if (dictado !== sesion) return;
                 if (dictadoActivo) {
                     base = input.value.trim() ? input.value.trimEnd() + ' ' : '';
-                    try { dictado.start(); } catch (_) {
+                    try { sesion.start(); } catch (_) {
                         dictadoActivo = false;
                         limpiarTemporizadorDictado();
                         dictado = null;
@@ -398,7 +405,7 @@
                 marcarDictado(false);
                 input.focus();
             };
-            try { dictado.start(); } catch (_) {
+            try { sesion.start(); } catch (_) {
                 dictadoActivo = false;
                 limpiarTemporizadorDictado();
                 dictado = null;
