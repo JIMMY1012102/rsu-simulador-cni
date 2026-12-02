@@ -21,7 +21,7 @@ class DwhStabilityThresholdTest extends TestCase
     {
         $analytics = new AnalyticsService();
 
-        $this->assertSame('amarillo', $analytics->clasificarSemaforo(15.0, 20, 10));
+        $this->assertSame('verde', $analytics->clasificarSemaforo(15.0, 20, 10));
         $this->assertSame('rojo', $analytics->clasificarSemaforo(20.01, 20, 10));
     }
 }

@@ -28,6 +28,11 @@ class PanelesPorAreaTest extends TestCase
 
     private function estudiante(string $codigo, bool $conArea = true): Usuario
     {
+        $areaId = DB::table('areas_postulacion')->where('codigo', $codigo)->value('id');
+        $carreraId = $conArea
+            ? DB::table('carreras')->where('area_postulacion_id', $areaId)->value('id')
+            : null;
+
         return Usuario::create([
             'nombres' => 'Alumno',
             'apellidos' => 'Area '.$codigo,
@@ -35,9 +40,8 @@ class PanelesPorAreaTest extends TestCase
             'password' => 'ClaveCNI2026!',
             'rol' => 'estudiante',
             'activo' => true,
-            'area_postulacion_id' => $conArea
-                ? DB::table('areas_postulacion')->where('codigo', $codigo)->value('id')
-                : null,
+            'area_postulacion_id' => $conArea ? $areaId : null,
+            'carrera_id' => $carreraId,
         ]);
     }
 
@@ -74,15 +78,19 @@ class PanelesPorAreaTest extends TestCase
         foreach (['A', 'B', 'C', 'D', 'E'] as $codigo) {
             $usuario = $this->estudiante($codigo, false);
             $idArea = DB::table('areas_postulacion')->where('codigo', $codigo)->value('id');
+            $idCarrera = DB::table('carreras')->where('area_postulacion_id', $idArea)->value('id');
 
             $this->actingAs($usuario, 'web')
-                ->post(route('alumno.area.guardar'), ['area_id' => $idArea])
+                ->post(route('alumno.area.guardar'), [
+                    'area_id' => $idArea,
+                    'carrera_id' => $idCarrera,
+                ])
                 ->assertRedirect(route('alumno.panel'));
 
             $this->assertDatabaseHas('usuarios', [
                 'id' => $usuario->id,
                 'area_postulacion_id' => $idArea,
-                'carrera_id' => null,
+                'carrera_id' => $idCarrera,
             ]);
 
             $this->get(route('alumno.panel'))->assertOk()

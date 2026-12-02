@@ -89,6 +89,7 @@
                     <dl class="cni-alumno-datos-grid">
                         <div><dt>Nombre completo</dt><dd>{{ $nombreCompleto ?: 'No registrado' }}</dd></div>
                         <div><dt>Nombre de usuario</dt><dd>{{ $usuario->usuario ?: 'No registrado' }}</dd></div>
+                        <div><dt>Carrera</dt><dd>{{ $carrera?->nombre ?? 'Sin asignar' }}</dd></div>
                         <div><dt>Grado</dt><dd>{{ $seccionAlumno?->grado ?? 'No asignado' }}</dd></div>
                         <div><dt>Sección</dt><dd>{{ $seccionAlumno?->nombre ?? 'No asignada' }}</dd></div>
                     </dl>

@@ -6,6 +6,7 @@ use App\Models\Usuario;
 use App\Services\IntentoService;
 use App\Support\PerfilExamenCni;
 use Database\Seeders\AreaPostulacionSeeder;
+use Database\Seeders\CarreraSeeder;
 use Database\Seeders\SimulacrosCincoAreasDemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +20,7 @@ class CincoAreasMariaDBTest extends TestCase
     {
         parent::setUp();
         $this->seed(AreaPostulacionSeeder::class);
+        $this->seed(CarreraSeeder::class);
         $this->seed(SimulacrosCincoAreasDemoSeeder::class);
     }
 
@@ -99,10 +101,18 @@ class CincoAreasMariaDBTest extends TestCase
             ->assertRedirect(route('alumno.elegir-area'));
 
         $ingenieria = DB::table('areas_postulacion')->where('codigo', 'C')->value('id');
-        $this->post(route('alumno.area.guardar'), ['area_id' => $ingenieria])
+        $carrera = DB::table('carreras')->where('area_postulacion_id', $ingenieria)->value('id');
+        $this->post(route('alumno.area.guardar'), [
+            'area_id' => $ingenieria,
+            'carrera_id' => $carrera,
+        ])
             ->assertRedirect(route('alumno.panel'));
 
-        $this->assertDatabaseHas('usuarios', ['id' => $alumno->id, 'area_postulacion_id' => $ingenieria]);
+        $this->assertDatabaseHas('usuarios', [
+            'id' => $alumno->id,
+            'area_postulacion_id' => $ingenieria,
+            'carrera_id' => $carrera,
+        ]);
         $this->get(route('alumno.panel'))->assertOk()->assertSee('Dar examen');
 
         $respuesta = $this->post(route('examen.independiente'));
