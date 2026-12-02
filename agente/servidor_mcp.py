@@ -158,6 +158,7 @@ if ROL == "estudiante":
         filas = json.loads(consultar(
             """SELECT re.orden AS numero, re.alternativa_id, re.estado_respuesta,
                       p.texto_extraido AS texto, p.texto_tiene_grafico AS tiene_grafico,
+                      p.imagen AS imagen_pregunta,
                       t.nombre AS tema, a.nombre AS asignatura, p.solucion,
                       (SELECT GROUP_CONCAT(CONCAT(al.letra, '. ', al.texto) ORDER BY al.letra SEPARATOR ' | ')
                        FROM alternativas al WHERE al.pregunta_id = p.id LIMIT 26) AS alternativas,
@@ -176,6 +177,15 @@ if ROL == "estudiante":
         if not filas:
             return json.dumps({"error": "Ese número de pregunta no está en el examen."}, ensure_ascii=False)
         fila = filas[0]
+        imagenes = [fila["imagen_pregunta"]] if fila["imagen_pregunta"] else []
+        imagenes_alternativas = json.loads(consultar(
+            """SELECT al.imagen FROM alternativas al
+               JOIN respuestas_estudiante re ON re.pregunta_id = al.pregunta_id
+               WHERE re.intento_id = %s AND re.orden = %s AND al.imagen IS NOT NULL
+               ORDER BY al.letra ASC LIMIT %s""",
+            (resuelto, int(numero), max(0, 6 - len(imagenes))),
+        )) if len(imagenes) < 6 else []
+        imagenes.extend(fila_alt["imagen"] for fila_alt in imagenes_alternativas if fila_alt["imagen"])
         return json.dumps({
             "numero": fila["numero"],
             "asignatura": fila["asignatura"],
@@ -188,6 +198,7 @@ if ROL == "estudiante":
             "estado_respuesta": fila["estado_respuesta"],
             "solucion": fila["solucion"] or None,
             "aviso_ocr": "El texto proviene de lectura automática de la imagen y puede tener errores en fórmulas o símbolos.",
+            "imagenes": imagenes,
         }, ensure_ascii=False)
 
     @mcp.tool(description=(
