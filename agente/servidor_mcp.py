@@ -400,6 +400,90 @@ elif ROL == "docente":
         return json.dumps({"datos_disponibles": True, **filas[0]}, ensure_ascii=False)
 
     @mcp.tool(description=(
+        "Consulta cuántos estudiantes activos hay en la sección activa del docente y sus "
+        "nombres. Úsala solo si el docente pide expresamente el listado o los nombres. "
+        "No devuelve identificadores ni datos académicos; limita la lista a 50 nombres."
+    ))
+    def consultar_estudiantes_activos_seccion() -> str:
+        docente()
+        resultado = consultar_datos_seccion(
+            """SELECT u.nombres, u.apellidos,
+                      COUNT(*) OVER() AS total_estudiantes_activos
+               FROM secciones s
+               JOIN usuarios u ON u.seccion_id = s.id
+                    AND u.rol = 'estudiante' AND u.activo = 1
+               WHERE s.id = %s AND s.activo = 1
+               ORDER BY u.apellidos, u.nombres
+               LIMIT 50"""
+        )
+        filas = json.loads(resultado)
+        if isinstance(filas, dict) and filas.get("datos_disponibles") is False:
+            return json.dumps(filas, ensure_ascii=False)
+        total = int(filas[0]["total_estudiantes_activos"]) if filas else 0
+        return json.dumps({
+            "datos_disponibles": True,
+            "total_estudiantes_activos": total,
+            "lista_limitada": total > len(filas),
+            "estudiantes": [
+                {"nombres": fila["nombres"], "apellidos": fila["apellidos"]}
+                for fila in filas
+            ],
+        }, ensure_ascii=False)
+
+    @mcp.tool(description=(
+        "Consulta los nombres únicos de estudiantes activos de la sección del docente "
+        "que rindieron un simulacro identificado por un fragmento de su nombre. Solo "
+        "incluye intentos enviados o finalizados de simulacros activos; no acepta IDs "
+        "de simulacro, usuario ni sección. Úsala si el docente pide quiénes rindieron "
+        "un simulacro específico."
+    ))
+    def consultar_estudiantes_por_simulacro(simulacro: str) -> str:
+        docente()
+        fragmento = simulacro.strip().casefold()
+        if (len(fragmento) < 2 and not fragmento.isdigit()) or len(fragmento) > 80:
+            return json.dumps({
+                "datos_disponibles": False,
+                "motivo": "Indica al menos dos caracteres del nombre del simulacro.",
+            }, ensure_ascii=False)
+        resultado = consultar_datos_seccion(
+            """SELECT sm.nombre AS simulacro, u.nombres, u.apellidos,
+                      COUNT(*) OVER(PARTITION BY sm.id) AS estudiantes_con_resultado
+               FROM secciones s
+               JOIN usuarios u ON u.seccion_id = s.id
+                    AND u.rol = 'estudiante' AND u.activo = 1
+               JOIN intentos i ON i.usuario_id = u.id AND i.tipo = 'simulacro'
+                    AND i.estado IN ('finalizado', 'enviado_auto')
+               JOIN simulacros sm ON sm.id = i.simulacro_id AND sm.activo = 1
+               WHERE s.id = %s AND s.activo = 1
+                 AND LOCATE(%s, LOWER(sm.nombre)) > 0
+               GROUP BY sm.id, sm.nombre, u.id, u.nombres, u.apellidos
+               ORDER BY sm.nombre, u.apellidos, u.nombres
+               LIMIT 100""",
+            (fragmento,),
+        )
+        filas = json.loads(resultado)
+        if isinstance(filas, dict) and filas.get("datos_disponibles") is False:
+            return json.dumps(filas, ensure_ascii=False)
+        if not filas:
+            return json.dumps({
+                "datos_disponibles": False,
+                "motivo": "No encontré estudiantes que hayan rendido ese simulacro en la sección activa.",
+            }, ensure_ascii=False)
+
+        simulacros = {}
+        for fila in filas:
+            grupo = simulacros.setdefault(fila["simulacro"], {
+                "total_estudiantes": int(fila["estudiantes_con_resultado"]),
+                "estudiantes": [],
+            })
+            grupo["estudiantes"].append({
+                "nombres": fila["nombres"],
+                "apellidos": fila["apellidos"],
+            })
+            grupo["lista_limitada"] = len(grupo["estudiantes"]) < grupo["total_estudiantes"]
+        return json.dumps({"datos_disponibles": True, "simulacros": simulacros}, ensure_ascii=False)
+
+    @mcp.tool(description=(
         "Consulta el estudiante con mayor promedio de puntaje entre sus simulacros "
         "calificados en la sección activa del docente. Devuelve solo su nombre, promedio "
         "y cantidad de intentos; no incluye respuestas ni datos personales adicionales. "
@@ -430,6 +514,127 @@ elif ROL == "docente":
                 "motivo": "No hay estudiantes activos con simulacros calificados en la sección.",
             }, ensure_ascii=False)
         return json.dumps({"datos_disponibles": True, **filas[0]}, ensure_ascii=False)
+
+    @mcp.tool(description=(
+        "Consulta quién obtuvo el puntaje más alto en los simulacros calificados "
+        "de la sección activa del docente. Devuelve solo los nombres de quienes "
+        "empatan en el máximo y el puntaje; úsala cuando pregunten por el puntaje "
+        "más alto o el alumno con mayor puntaje. No admite sección ni usuario como argumentos."
+    ))
+    def consultar_mayor_puntaje_simulacro() -> str:
+        docente()
+        resultado = consultar_datos_seccion(
+            """SELECT u.nombres, u.apellidos,
+                      MAX(i.puntaje_total) AS puntaje_maximo,
+                      COUNT(DISTINCT i.id) AS intentos_con_puntaje_maximo
+               FROM secciones s
+               JOIN usuarios u ON u.seccion_id = s.id
+                    AND u.rol = 'estudiante' AND u.activo = 1
+               JOIN intentos i ON i.usuario_id = u.id AND i.tipo = 'simulacro'
+                    AND i.estado IN ('finalizado', 'enviado_auto')
+                    AND i.puntaje_total IS NOT NULL
+               JOIN simulacros sm ON sm.id = i.simulacro_id AND sm.activo = 1
+               WHERE s.id = %s AND s.activo = 1
+                 AND i.puntaje_total = (
+                    SELECT MAX(i2.puntaje_total)
+                    FROM intentos i2
+                    JOIN usuarios u2 ON u2.id = i2.usuario_id
+                    JOIN simulacros sm2 ON sm2.id = i2.simulacro_id AND sm2.activo = 1
+                    WHERE u2.seccion_id = s.id
+                      AND u2.rol = 'estudiante' AND u2.activo = 1
+                      AND i2.tipo = 'simulacro'
+                      AND i2.estado IN ('finalizado', 'enviado_auto')
+                      AND i2.puntaje_total IS NOT NULL
+                 )
+               GROUP BY u.id, u.nombres, u.apellidos
+               ORDER BY u.id ASC
+               LIMIT 5"""
+        )
+        filas = json.loads(resultado)
+        if not filas:
+            return json.dumps({
+                "datos_disponibles": False,
+                "motivo": "No hay estudiantes activos con simulacros calificados en la sección.",
+            }, ensure_ascii=False)
+        return json.dumps({"datos_disponibles": True, "empates": filas}, ensure_ascii=False)
+
+    @mcp.tool(description=(
+        "Consulta el resultado más reciente por área de un estudiante identificado por "
+        "un fragmento de su nombre y un área académica, únicamente dentro de la sección "
+        "activa del docente autenticado. Devuelve nombre, simulacro, fecha, puntaje y "
+        "porcentaje. No admite usuario_id ni seccion_id. Úsala solo ante una pregunta "
+        "explícita del docente sobre un estudiante de su sección."
+    ))
+    def consultar_resultado_estudiante_area(estudiante: str, area: str) -> str:
+        docente()
+        fragmento_estudiante = " ".join(estudiante.casefold().split())
+        tokens_estudiante = re.findall(r"[^\W_]+", fragmento_estudiante, flags=re.UNICODE)
+        palabras_genericas = {
+            "mi", "el", "la", "los", "las", "un", "una", "alumno", "alumna",
+            "estudiante", "estudiantes", "ficticio", "ficticia", "ficticios",
+            "ficticias", "de", "del",
+        }
+        numeros = [token for token in tokens_estudiante if token.isdigit()]
+        distintivos = [token for token in tokens_estudiante if token not in palabras_genericas]
+        fragmento_distintivo = " ".join(numeros or distintivos) or fragmento_estudiante
+        fragmento_area = area.strip().casefold()
+        if len(fragmento_distintivo) < 2 or len(fragmento_distintivo) > 80 or len(fragmento_estudiante) > 80 or len(fragmento_area) < 2 or len(fragmento_area) > 80:
+            return json.dumps({
+                "datos_disponibles": False,
+                "motivo": "Indica al menos dos caracteres del estudiante y del área.",
+            }, ensure_ascii=False)
+
+        resultado = consultar_datos_seccion(
+            """SELECT u.nombres, u.apellidos, a.nombre AS area,
+                      sm.nombre AS simulacro,
+                      COALESCE(i.fecha_fin, i.fecha_inicio) AS fecha,
+                      ra.puntaje, ra.porcentaje, ra.aciertos, ra.total_preguntas
+               FROM secciones s
+               JOIN usuarios u ON u.seccion_id = s.id
+                    AND u.rol = 'estudiante' AND u.activo = 1
+               JOIN areas a ON a.activo = 1
+               JOIN intentos i ON i.usuario_id = u.id AND i.tipo = 'simulacro'
+                    AND i.estado IN ('finalizado', 'enviado_auto')
+                    AND i.puntaje_total IS NOT NULL
+               JOIN simulacros sm ON sm.id = i.simulacro_id AND sm.activo = 1
+               JOIN (
+                    SELECT intento_id, area_id,
+                           MAX(puntaje) AS puntaje,
+                           MAX(porcentaje) AS porcentaje,
+                           MAX(aciertos) AS aciertos,
+                           MAX(total_preguntas) AS total_preguntas
+                    FROM resultados_area
+                    GROUP BY intento_id, area_id
+               ) ra ON ra.intento_id = i.id AND ra.area_id = a.id
+               WHERE s.id = %s AND s.activo = 1
+                 AND (
+                    LOCATE(%s, LOWER(CONCAT_WS(' ', u.nombres, u.apellidos))) > 0
+                    OR LOCATE(%s, LOWER(CONCAT_WS(' ', u.nombres, u.apellidos))) > 0
+                 )
+                 AND LOCATE(%s, LOWER(a.nombre)) > 0
+                 AND i.id = (
+                    SELECT i2.id
+                    FROM intentos i2
+                    JOIN resultados_area ra2 ON ra2.intento_id = i2.id
+                         AND ra2.area_id = a.id
+                    JOIN simulacros sm2 ON sm2.id = i2.simulacro_id AND sm2.activo = 1
+                    WHERE i2.usuario_id = u.id AND i2.tipo = 'simulacro'
+                      AND i2.estado IN ('finalizado', 'enviado_auto')
+                      AND i2.puntaje_total IS NOT NULL
+                    ORDER BY COALESCE(i2.fecha_fin, i2.fecha_inicio) DESC, i2.id DESC
+                    LIMIT 1
+                 )
+               ORDER BY u.id ASC
+               LIMIT 10""",
+            (fragmento_estudiante, fragmento_distintivo, fragmento_area),
+        )
+        filas = json.loads(resultado)
+        if not filas:
+            return json.dumps({
+                "datos_disponibles": False,
+                "motivo": "No encontré resultados para ese estudiante y área en la sección activa.",
+            }, ensure_ascii=False)
+        return json.dumps({"datos_disponibles": True, "resultados": filas}, ensure_ascii=False)
 
     @mcp.tool(description=(
         "Consulta promedios y cantidades agregadas por área para estudiantes activos "

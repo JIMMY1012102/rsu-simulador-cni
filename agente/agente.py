@@ -1,6 +1,7 @@
 """Puente FastAPI para Gemini y las herramientas MCP."""
-import asyncio, os, re, traceback, unicodedata
-from contextlib import AsyncExitStack
+import asyncio, json, os, re, traceback, unicodedata
+from contextlib import AsyncExitStack, asynccontextmanager
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from dotenv import load_dotenv
 from fastapi import FastAPI, Header, HTTPException
@@ -13,10 +14,79 @@ from pydantic import BaseModel, Field, model_validator
 load_dotenv(Path(__file__).with_name(".env"))
 app=FastAPI(title="Agente IA CNI")
 historiales={}
+sesiones_mcp={}
+sesiones_mcp_lock=asyncio.Lock()
+MCP_SESIONES_MAXIMAS=16
+MCP_SESION_TTL_SEGUNDOS=900
 MODELO=os.getenv("MODELO") or "gemini-3.5-flash-lite"
 MODELO_FALLBACK=os.getenv("MODELO_FALLBACK")
 MODELOS_RESPALDO=os.getenv("MODELOS_RESPALDO")
 ERRORES_TRANSITORIOS={429, 500, 502, 503, 504}
+
+@asynccontextmanager
+async def sesion_mcp_persistente(clave: tuple, parametros):
+    """Reutiliza MCP por rol e identidad; nunca cambia la identidad de un proceso existente."""
+    ahora = asyncio.get_running_loop().time()
+    async with sesiones_mcp_lock:
+        caducadas = [
+            k for k, v in sesiones_mcp.items()
+            if v["en_uso"] == 0 and ahora - v["ultimo_uso"] > MCP_SESION_TTL_SEGUNDOS
+        ]
+        for k in caducadas:
+            entrada = sesiones_mcp.pop(k)
+            await entrada["stack"].aclose()
+
+        entrada = sesiones_mcp.get(clave)
+        if entrada is None:
+            if len(sesiones_mcp) >= MCP_SESIONES_MAXIMAS:
+                candidatas = sorted(
+                    ((k, v) for k, v in sesiones_mcp.items() if v["en_uso"] == 0),
+                    key=lambda par: par[1]["ultimo_uso"],
+                )
+                if candidatas:
+                    k, vieja = candidatas[0]
+                    sesiones_mcp.pop(k)
+                    await vieja["stack"].aclose()
+
+            stack = AsyncExitStack()
+            try:
+                lector, escritor = await stack.enter_async_context(stdio_client(parametros))
+                sesion = await stack.enter_async_context(ClientSession(lector, escritor))
+                await sesion.initialize()
+            except Exception:
+                await stack.aclose()
+                raise
+            entrada = {
+                "stack": stack,
+                "sesion": sesion,
+                "llamadas_lock": asyncio.Lock(),
+                "en_uso": 0,
+                "ultimo_uso": ahora,
+            }
+            sesiones_mcp[clave] = entrada
+
+        entrada["en_uso"] += 1
+        entrada["ultimo_uso"] = ahora
+
+    adquirida = False
+    try:
+        await entrada["llamadas_lock"].acquire()
+        adquirida = True
+        yield entrada["sesion"]
+    finally:
+        if adquirida:
+            entrada["llamadas_lock"].release()
+        async with sesiones_mcp_lock:
+            entrada["en_uso"] = max(0, entrada["en_uso"] - 1)
+            entrada["ultimo_uso"] = asyncio.get_running_loop().time()
+
+@app.on_event("shutdown")
+async def cerrar_sesiones_mcp():
+    async with sesiones_mcp_lock:
+        abiertas = list(sesiones_mcp.values())
+        sesiones_mcp.clear()
+    for entrada in abiertas:
+        await entrada["stack"].aclose()
 
 class Solicitud(BaseModel):
     sesion: str = Field(min_length=1,max_length=120)
@@ -35,10 +105,13 @@ def recortar(historial):
     while datos and datos[0]["role"]!="user": datos.pop(0)
     return datos
 
+def normalizar_texto_docente(mensaje: str) -> str:
+    normalizado = unicodedata.normalize("NFD", mensaje.casefold())
+    return "".join(caracter for caracter in normalizado if unicodedata.category(caracter) != "Mn")
+
 def consulta_docente_admitida(mensaje: str, tiene_historial_docente: bool = False) -> bool:
     """Filtro determinista para mantener a Davis en el ámbito docente."""
-    normalizado = unicodedata.normalize("NFD", mensaje.casefold())
-    normalizado = "".join(caracter for caracter in normalizado if unicodedata.category(caracter) != "Mn")
+    normalizado = normalizar_texto_docente(mensaje)
     # Solo seguimientos breves que hacen referencia a resultados ya tratados.
     referencia_contextual = re.search(
         r"\b(eso|ese|esa|esto|estos|estas|lo anterior|de todos|el grupo|la seccion|"
@@ -49,7 +122,7 @@ def consulta_docente_admitida(mensaje: str, tiene_historial_docente: bool = Fals
     if tiene_historial_docente and len(normalizado.split()) <= 14 and referencia_contextual:
         return True
     temas_docentes = (
-        r"estudiant", r"alumn", r"seccion", r"simulacr", r"evaluaci", r"calificaci",
+        r"estudiant", r"alumn", r"seccion", r"simulacr", r"simulad", r"evaluaci", r"calificaci",
         r"puntaj", r"promedi", r"rendimient", r"resultado", r"desempeno", r"evolucion",
         r"area", r"asignatura", r"materia", r"curso", r"examen", r"prueba", r"aciert",
         r"nota", r"pregunta", r"aprendiz", r"ensen", r"pedagog", r"docent", r"profesor",
@@ -57,6 +130,83 @@ def consulta_docente_admitida(mensaje: str, tiene_historial_docente: bool = Fals
         r"matematic", r"ciencia", r"ingles", r"grupo", r"tema", r"competencia", r"simulacion",
     )
     return any(re.search(rf"\b{tema}", normalizado) for tema in temas_docentes)
+
+def clasificar_consulta_docente(mensaje: str):
+    """Enruta preguntas de datos inequívocas a una herramienta MCP fija y acotada."""
+    texto = normalizar_texto_docente(mensaje)
+    pregunta_por_estudiante = re.search(r"\b(alumn[oa]s?|estudiantes?)\b", texto)
+    pregunta_por_area = re.search(
+        r"\b(area|curso|asignatura|matematica|ingles|lenguaje|razonamiento)\b", texto
+    )
+    pregunta_por_puntaje = re.search(r"\b(puntaj|nota|resultado|rendimiento)\w*\b", texto)
+
+    if pregunta_por_estudiante and pregunta_por_area and pregunta_por_puntaje:
+        marcador = re.search(r"\b(?:alumn[oa]s?|estudiantes?)\b", texto)
+        despues = texto[marcador.end():] if marcador else ""
+        nombre = re.split(r"\b(?:que|cual|como|en|para|con|de|tiene|obtuvo)\b", despues, maxsplit=1)[0]
+        nombre = re.sub(r"[^\w\s-]", " ", nombre).strip()
+        area = ""
+        match_area = re.search(r"\ben\s+(?:(?:el|la)\s+)?(?:area\s+de\s+)?(.+)$", texto)
+        if match_area:
+            area = re.sub(r"[^\w\s-]", " ", match_area.group(1)).strip()
+            areas_conocidas = (
+                ("habilidad matematica", "Habilidad Matemática"),
+                ("razonamiento verbal", "Razonamiento Verbal"),
+                ("ingles", "Inglés"),
+                ("lenguaje", "Lenguaje"),
+            )
+            for patron, nombre_area in areas_conocidas:
+                if patron in area:
+                    area = nombre_area
+                    break
+        if len(nombre) >= 2 and len(area) >= 2:
+            return "consultar_resultado_estudiante_area", {"estudiante": nombre, "area": area}
+
+    if re.search(r"\bsimul(?:acro|ador)s?\b", texto) and re.search(
+        r"\b(rind|realiz|particip|quien|cuales|nombres?)\w*\b", texto
+    ):
+        match_simulacro = re.search(r"\bsimul(?:acro|ador)s?\s+(.+)$", texto)
+        if match_simulacro:
+            resto = match_simulacro.group(1)
+            numeros = re.findall(r"\b\d+\b", resto)
+            if numeros:
+                nombre_simulacro = numeros[-1]
+            else:
+                nombre_simulacro = re.split(
+                    r"\b(?:en|de|para)\s+(?:mi|la|tu)?\s*seccion\b|[?!.,;]",
+                    resto, maxsplit=1,
+                )[0].strip()
+            if len(nombre_simulacro) >= 2 or nombre_simulacro.isdigit():
+                return "consultar_estudiantes_por_simulacro", {"simulacro": nombre_simulacro}
+
+    pide_nombres = re.search(r"\b(nombres?|lista|quienes|cuales)\b", texto)
+    verifica_membresia = re.search(r"\b(pertenec|coincid|asignad|figuran|estan)\w*\b", texto)
+    es_consulta_seccion = re.search(r"\b(seccion|salon|grupo|activos?)\b", texto)
+    if pregunta_por_estudiante and ((pide_nombres and es_consulta_seccion) or verifica_membresia):
+        return "consultar_estudiantes_activos_seccion", {}
+
+    mayor_puntaje = re.search(r"\b(mayor|maxim|mas alto|mejor)\w*\b", texto) and pregunta_por_puntaje
+    if mayor_puntaje and (pregunta_por_estudiante or re.search(r"\bquien\b", texto)):
+        return "consultar_mayor_puntaje_simulacro", {}
+
+    mayor_promedio = re.search(r"\b(mayor|maxim|mas alto|mejor)\w*\b", texto)
+    if mayor_promedio and re.search(r"\bpromedi\w*\b", texto) and pregunta_por_estudiante:
+        return "consultar_mejor_estudiante", {}
+
+    if pregunta_por_area and re.search(r"\b(mejor|peor|mayor|menor|promedi|rendimiento|bajo|alto)\w*\b", texto):
+        return "consultar_rendimiento_por_area", {"limite": 20}
+
+    if re.search(r"\b(evolucion|cambio|mejorando|empeorando|tendencia)\w*\b", texto):
+        return "consultar_evolucion_seccion", {"limite": 10}
+
+    if re.search(r"\b(simul(?:acro|ador)s?|intentos?|evaluaciones?)\b", texto) and re.search(
+        r"\b(cuant|cantidad|total|resultad)\w*\b", texto
+    ):
+        return "consultar_resumen_seccion", {}
+
+    if re.search(r"\b(estudiant|alumn|promedi|seccion|simulacr|resultad|puntaj|calificaci)\w*\b", texto):
+        return "consultar_resumen_seccion", {}
+    return None
 
 def obtener_modelos_respaldo():
     if MODELOS_RESPALDO is not None:
@@ -92,6 +242,142 @@ def generar_con_respaldo(cliente, contenido, configuracion):
                     flush=True,
                 )
     raise ultimo_error
+
+def _numero_breve(valor):
+    try:
+        return format(Decimal(str(valor)), ".2f")
+    except (InvalidOperation, TypeError, ValueError):
+        return str(valor)
+
+def formatear_respuesta_docente(herramienta: str, contenido: str):
+    """Redacta respuestas factuales cortas únicamente desde datos MCP estructurados."""
+    try:
+        datos = json.loads(contenido)
+    except (TypeError, json.JSONDecodeError):
+        return None
+
+    if isinstance(datos, dict) and datos.get("datos_disponibles") is False:
+        motivos = {
+            "consultar_estudiantes_activos_seccion": "No hay estudiantes activos en tu sección.",
+            "consultar_estudiantes_por_simulacro": "No encontré estudiantes que hayan rendido ese simulacro en tu sección.",
+            "consultar_resultado_estudiante_area": "No encontré un resultado calificado para ese estudiante y área en tu sección.",
+            "consultar_mayor_puntaje_simulacro": "No hay simulacros calificados disponibles en tu sección.",
+            "consultar_mejor_estudiante": "No hay simulacros calificados disponibles en tu sección.",
+            "consultar_resumen_seccion": "No hay una sección activa asignada a tu cuenta.",
+        }
+        return motivos.get(herramienta, "No hay datos disponibles para esa consulta en tu sección.")
+
+    if herramienta == "consultar_resumen_seccion" and isinstance(datos, dict):
+        activos = int(datos.get("estudiantes_activos") or 0)
+        intentos = int(datos.get("evaluaciones_calificadas") or 0)
+        simulacros = int(datos.get("simulacros_con_resultados") or 0)
+        con_resultados = int(datos.get("estudiantes_con_resultado") or 0)
+        respuesta = (
+            f"Tu sección tiene {activos} estudiantes activos, {con_resultados} con resultados, "
+            f"{intentos} intentos calificados y {simulacros} simulacros con resultados."
+        )
+        promedio = datos.get("promedio_puntaje")
+        if promedio is not None:
+            respuesta += f" El promedio es {_numero_breve(promedio)} puntos."
+        return respuesta
+
+    if herramienta == "consultar_estudiantes_activos_seccion" and isinstance(datos, dict):
+        estudiantes = datos.get("estudiantes") or []
+        total = int(datos.get("total_estudiantes_activos") or 0)
+        if total == 0:
+            return "No hay estudiantes activos en tu sección."
+        nombres = [f"{f.get('nombres', '').strip()} {f.get('apellidos', '').strip()}".strip() for f in estudiantes]
+        cantidad = "estudiante activo" if total == 1 else "estudiantes activos"
+        respuesta = f"Hay {total} {cantidad}: {', '.join(nombres)}."
+        if datos.get("lista_limitada"):
+            respuesta += " La lista está limitada a los primeros 50."
+        return respuesta
+
+    if herramienta == "consultar_estudiantes_por_simulacro" and isinstance(datos, dict):
+        simulacros = datos.get("simulacros") or {}
+        if not simulacros:
+            return "No encontré estudiantes que hayan rendido ese simulacro en tu sección."
+        if len(simulacros) > 1:
+            return "Encontré varios simulacros que coinciden: " + ", ".join(simulacros) + ". Indica el nombre completo del simulacro."
+        nombre, grupo = next(iter(simulacros.items()))
+        estudiantes = grupo.get("estudiantes") or []
+        lista = ", ".join(
+            f"{f.get('nombres', '').strip()} {f.get('apellidos', '').strip()}".strip()
+            for f in estudiantes
+        )
+        respuesta = f"En {nombre} rindieron {int(grupo.get('total_estudiantes') or 0)} estudiantes: {lista}."
+        if grupo.get("lista_limitada"):
+            respuesta += " La lista está limitada a los primeros 100."
+        return respuesta
+
+    if herramienta == "consultar_resultado_estudiante_area" and isinstance(datos, dict):
+        resultados = datos.get("resultados") or []
+        if not resultados:
+            return "No encontré un resultado calificado para ese estudiante y área en tu sección."
+        if len(resultados) > 1:
+            return "Encontré varios estudiantes con ese nombre; indícame el nombre completo."
+        fila = resultados[0]
+        nombre = f"{fila.get('nombres', '').strip()} {fila.get('apellidos', '').strip()}".strip()
+        respuesta = (
+            f"El resultado más reciente de {nombre} en {fila.get('area')} es "
+            f"{_numero_breve(fila.get('puntaje'))} puntos ({_numero_breve(fila.get('porcentaje'))}% de acierto)."
+        )
+        if fila.get("simulacro"):
+            respuesta += f" Simulacro: {fila['simulacro']}."
+        return respuesta
+
+    if herramienta == "consultar_mayor_puntaje_simulacro" and isinstance(datos, dict):
+        empates = datos.get("empates") or []
+        if not empates:
+            return "No hay simulacros calificados disponibles en tu sección."
+        fila = empates[0]
+        puntaje = _numero_breve(fila.get("puntaje_maximo"))
+        nombres = [f"{f.get('nombres', '').strip()} {f.get('apellidos', '').strip()}".strip() for f in empates]
+        if len(nombres) > 1:
+            return f"El puntaje máximo es {puntaje}; empataron {', '.join(nombres)}."
+        return f"El puntaje máximo es {puntaje}, obtenido por {nombres[0]}."
+
+    if herramienta == "consultar_mejor_estudiante" and isinstance(datos, dict):
+        nombre = f"{datos.get('nombres', '').strip()} {datos.get('apellidos', '').strip()}".strip()
+        return (
+            f"El mayor promedio de puntaje en simulacros calificados es de {nombre}: "
+            f"{_numero_breve(datos.get('promedio_puntaje'))} puntos."
+        )
+
+    if herramienta == "consultar_rendimiento_por_area" and isinstance(datos, list):
+        if not datos:
+            return "No hay resultados por área para tu sección."
+        maximo = max(Decimal(str(fila["promedio_porcentaje"])) for fila in datos)
+        minimo = min(Decimal(str(fila["promedio_porcentaje"])) for fila in datos)
+        mejores = sorted(fila["area"] for fila in datos if Decimal(str(fila["promedio_porcentaje"])) == maximo)
+        menores = sorted(fila["area"] for fila in datos if Decimal(str(fila["promedio_porcentaje"])) == minimo)
+        mas_alto = ", ".join(mejores)
+        mas_bajo = ", ".join(menores)
+        return f"Mayor promedio porcentual: {mas_alto} ({_numero_breve(maximo)}%). Menor: {mas_bajo} ({_numero_breve(minimo)}%)."
+
+    if herramienta == "consultar_resultados_simulacro" and isinstance(datos, list):
+        if not datos:
+            return "No hay simulacros con resultados calificados en tu sección."
+        primero = datos[0]
+        return (
+            f"Hay resultados de {len(datos)} simulacros en la consulta. El más reciente es "
+            f"{primero.get('simulacro')}, con {int(primero.get('intentos_calificados') or 0)} intentos "
+            f"y promedio de {_numero_breve(primero.get('promedio_puntaje'))} puntos."
+        )
+
+    if herramienta == "consultar_evolucion_seccion" and isinstance(datos, list):
+        if not datos:
+            return "No hay fechas con resultados calificados para mostrar la evolución."
+        reciente = datos[0]
+        if len(datos) == 1:
+            return f"El {reciente.get('fecha')}, el promedio fue {_numero_breve(reciente.get('promedio_puntaje'))} puntos."
+        antiguo = datos[-1]
+        return (
+            f"El promedio pasó de {_numero_breve(antiguo.get('promedio_puntaje'))} puntos el {antiguo.get('fecha')} "
+            f"a {_numero_breve(reciente.get('promedio_puntaje'))} el {reciente.get('fecha')}."
+        )
+
+    return None
 
 @app.post("/chat")
 async def chat(datos: Solicitud, x_agente_token: str|None=Header(default=None)):
@@ -129,16 +415,28 @@ async def chat(datos: Solicitud, x_agente_token: str|None=Header(default=None)):
         entorno.update({"AGENTE_ROL": datos.rol, "AGENTE_USUARIO_ID": str(datos.usuario_id)})
         parametros=StdioServerParameters(command=os.getenv("PYTHON_EXECUTABLE","python"),
             args=[str(Path(__file__).with_name("servidor_mcp.py"))],env=entorno)
-        cliente=genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-        async with AsyncExitStack() as pila:
-            lector,escritor=await pila.enter_async_context(stdio_client(parametros))
-            sesion_mcp=await pila.enter_async_context(ClientSession(lector,escritor))
-            await sesion_mcp.initialize()
+        async with sesion_mcp_persistente((datos.rol, datos.usuario_id), parametros) as sesion_mcp:
+            if datos.rol == "docente":
+                consulta_directa = clasificar_consulta_docente(datos.mensaje)
+                if consulta_directa:
+                    nombre_herramienta, argumentos = consulta_directa
+                    resultado_directo = await sesion_mcp.call_tool(nombre_herramienta, argumentos)
+                    if resultado_directo.isError:
+                        raise RuntimeError("La herramienta MCP no pudo completar la consulta.")
+                    contenido_directo = "\n".join(
+                        c.text for c in resultado_directo.content if hasattr(c, "text")
+                    )
+                    texto_directo = formatear_respuesta_docente(nombre_herramienta, contenido_directo)
+                    if texto_directo is not None:
+                        historial.append({"role":"model","parts":[{"text":texto_directo}]})
+                        historiales[clave]=recortar(historial)
+                        return {"respuesta":texto_directo}
             disponibles=await sesion_mcp.list_tools()
             declaraciones=[types.FunctionDeclaration(name=h.name,description=h.description or "",parameters=h.inputSchema) for h in disponibles.tools]
             herramienta_mcp=types.Tool(function_declarations=declaraciones)
             contenido=[types.Content(role=m["role"],parts=[types.Part.from_text(text=p["text"]) for p in m["parts"]]) for m in historial]
             configuracion=types.GenerateContentConfig(system_instruction=instrucciones,tools=[herramienta_mcp],temperature=0.2)
+            cliente=genai.Client(api_key=os.environ["GEMINI_API_KEY"])
             respuesta=await asyncio.to_thread(generar_con_respaldo,cliente,contenido,configuracion)
             texto = None
             for _ in range(3):
@@ -154,7 +452,14 @@ async def chat(datos: Solicitud, x_agente_token: str|None=Header(default=None)):
                     resultado=await sesion_mcp.call_tool(llamada.name,llamada.args or {})
                     if resultado.isError:
                         raise RuntimeError("La herramienta MCP no pudo completar la consulta.")
-                    partes.append(types.Part.from_function_response(name=llamada.name,response={"resultado":"\n".join(c.text for c in resultado.content if hasattr(c,"text"))}))
+                    contenido_resultado="\n".join(c.text for c in resultado.content if hasattr(c,"text"))
+                    if datos.rol == "docente" and len(llamadas) == 1:
+                        texto = formatear_respuesta_docente(llamada.name, contenido_resultado)
+                        if texto is not None:
+                            break
+                    partes.append(types.Part.from_function_response(name=llamada.name,response={"resultado":contenido_resultado}))
+                if texto is not None:
+                    break
                 contenido.extend([respuesta.candidates[0].content,types.Content(role="user",parts=partes)])
                 respuesta=await asyncio.to_thread(generar_con_respaldo,cliente,contenido,configuracion)
             texto = texto or "No pude completar la consulta. Inténtalo nuevamente."
