@@ -93,6 +93,103 @@ if ROL == "estudiante":
         WHERE u.id = %s AND u.rol = 'estudiante'
     """
 
+    def resolver_intento_examen(intento_id: int = 0):
+        """Valida que el intento sea propio y esté cerrado, después del bloqueo."""
+        estudiante()
+        abiertos = json.loads(consultar(
+            "SELECT id FROM intentos WHERE usuario_id = %s AND estado = 'en_curso' LIMIT 1",
+            (int(USUARIO_ID),),
+        ))
+        if abiertos:
+            return {"bloqueado": "Tienes un examen en curso. Termínalo para revisar tus preguntas."}
+        if intento_id:
+            filas = json.loads(consultar(
+                "SELECT id FROM intentos WHERE id = %s AND usuario_id = %s "
+                "AND estado IN ('finalizado', 'enviado_auto') LIMIT 1",
+                (int(intento_id), int(USUARIO_ID)),
+            ))
+        else:
+            filas = json.loads(consultar(
+                "SELECT id FROM intentos WHERE usuario_id = %s "
+                "AND estado IN ('finalizado', 'enviado_auto') "
+                "ORDER BY COALESCE(fecha_fin, fecha_inicio) DESC, id DESC LIMIT 1",
+                (int(USUARIO_ID),),
+            ))
+        if not filas:
+            return {"error": "No encontré ese examen."}
+        return int(filas[0]["id"])
+
+    @mcp.tool(description=(
+        "Lista preguntas del último examen terminado del estudiante o de un intento indicado. "
+        "Por defecto muestra las incorrectas y en blanco; no devuelve claves ni alternativas."
+    ))
+    def mis_preguntas_del_examen(
+        intento_id: int = 0,
+        solo_falladas: bool = True,
+        limite: int = 10,
+    ) -> str:
+        resuelto = resolver_intento_examen(intento_id)
+        if isinstance(resuelto, dict):
+            return json.dumps(resuelto, ensure_ascii=False)
+        estado_filtro = "AND re.estado_respuesta IN ('incorrecta', 'en_blanco')" if solo_falladas else ""
+        return consultar(
+            f"""SELECT re.orden AS numero, a.nombre AS asignatura, t.nombre AS tema,
+                       re.estado_respuesta,
+                       COALESCE(NULLIF(LEFT(p.texto_extraido, 140), ''), 'Pregunta con imagen') AS resumen,
+                       p.texto_tiene_grafico AS tiene_grafico
+                FROM respuestas_estudiante re
+                JOIN preguntas p ON p.id = re.pregunta_id
+                JOIN temas t ON t.id = p.tema_id
+                JOIN areas a ON a.id = t.area_id
+                WHERE re.intento_id = %s {estado_filtro}
+                ORDER BY re.orden ASC
+                LIMIT %s""",
+            (resuelto, acotar_limite(limite, 20)),
+        )
+
+    @mcp.tool(description=(
+        "Obtiene una pregunta de un examen terminado propio, con alternativas, respuesta correcta "
+        "y respuesta del estudiante para explicarla. Se bloquea mientras haya un examen en curso."
+    ))
+    def explicar_pregunta_de_mi_examen(numero: int, intento_id: int = 0) -> str:
+        resuelto = resolver_intento_examen(intento_id)
+        if isinstance(resuelto, dict):
+            return json.dumps(resuelto, ensure_ascii=False)
+        filas = json.loads(consultar(
+            """SELECT re.orden AS numero, re.alternativa_id, re.estado_respuesta,
+                      p.texto_extraido AS texto, p.texto_tiene_grafico AS tiene_grafico,
+                      t.nombre AS tema, a.nombre AS asignatura, p.solucion,
+                      (SELECT GROUP_CONCAT(CONCAT(al.letra, '. ', al.texto) ORDER BY al.letra SEPARATOR ' | ')
+                       FROM alternativas al WHERE al.pregunta_id = p.id LIMIT 26) AS alternativas,
+                      (SELECT CONCAT(ac.letra, '. ', ac.texto) FROM alternativas ac
+                       WHERE ac.pregunta_id = p.id AND ac.es_correcta = 1 ORDER BY ac.letra LIMIT 1) AS respuesta_correcta,
+                      (SELECT CONCAT(aa.letra, '. ', aa.texto) FROM alternativas aa
+                       WHERE aa.id = re.alternativa_id AND aa.pregunta_id = p.id LIMIT 1) AS respuesta_del_alumno
+               FROM respuestas_estudiante re
+               JOIN preguntas p ON p.id = re.pregunta_id
+               JOIN temas t ON t.id = p.tema_id
+               JOIN areas a ON a.id = t.area_id
+               WHERE re.intento_id = %s AND re.orden = %s
+               LIMIT 1""",
+            (resuelto, int(numero)),
+        ))
+        if not filas:
+            return json.dumps({"error": "Ese número de pregunta no está en el examen."}, ensure_ascii=False)
+        fila = filas[0]
+        return json.dumps({
+            "numero": fila["numero"],
+            "asignatura": fila["asignatura"],
+            "tema": fila["tema"],
+            "texto": fila["texto"],
+            "tiene_grafico": fila["tiene_grafico"],
+            "alternativas": fila["alternativas"],
+            "respuesta_correcta": fila["respuesta_correcta"],
+            "respuesta_del_alumno": fila["respuesta_del_alumno"] or "en blanco",
+            "estado_respuesta": fila["estado_respuesta"],
+            "solucion": fila["solucion"] or None,
+            "aviso_ocr": "El texto proviene de lectura automática de la imagen y puede tener errores en fórmulas o símbolos.",
+        }, ensure_ascii=False)
+
     @mcp.tool(description=(
         "Consulta los últimos resultados CALIFICADOS del estudiante autenticado: "
         "fecha, simulacro, puntaje, correctas, incorrectas y en blanco. "
@@ -224,8 +321,8 @@ if ROL == "estudiante":
             filtros.append("p.nivel = %s")
             parametros.append(nivel)
         if buscar:
-            filtros.append("(p.enunciado LIKE %s OR t.nombre LIKE %s)")
-            parametros.extend([f"%{buscar}%", f"%{buscar}%"])
+            filtros.append("(p.enunciado LIKE %s OR p.texto_extraido LIKE %s OR t.nombre LIKE %s)")
+            parametros.extend([f"%{buscar}%", f"%{buscar}%", f"%{buscar}%"])
 
         solucion_select = (
             "p.solucion AS solucion, "
@@ -235,7 +332,7 @@ if ROL == "estudiante":
             "NULL AS solucion, NULL AS respuesta_correcta"
         )
         sql = f"""SELECT p.id AS pregunta_id, a.nombre AS asignatura, t.nombre AS tema,
-                         p.nivel, p.enunciado,
+                         p.nivel, COALESCE(NULLIF(p.enunciado, ''), p.texto_extraido) AS enunciado,
                          (SELECT GROUP_CONCAT(CONCAT(al.letra, '. ', al.texto) ORDER BY al.letra SEPARATOR ' | ')
                           FROM alternativas al WHERE al.pregunta_id = p.id LIMIT 26) AS alternativas,
                          {solucion_select}
