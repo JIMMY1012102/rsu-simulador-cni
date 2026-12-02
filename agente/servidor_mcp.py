@@ -107,7 +107,10 @@ if ROL == "estudiante":
     def armar_plan_estudio(horas_semanales: float = 6) -> str:
         estudiante()
         rendimiento = json.loads(consultar_mi_rendimiento())
-        return json.dumps(armar_plan(rendimiento, horas_semanales), ensure_ascii=False, default=str)
+        plan = armar_plan(rendimiento, horas_semanales)
+        for dia in plan.get("dias", []):
+            dia.pop("minutos", None)  # El modelo solo debe ver la duración ya formateada.
+        return json.dumps(plan, ensure_ascii=False, default=str)
 
     def resolver_intento_examen(intento_id: int = 0):
         """Valida que el intento sea propio y esté cerrado, después del bloqueo."""
