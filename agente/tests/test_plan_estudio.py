@@ -29,10 +29,11 @@ class PlanEstudioTest(unittest.TestCase):
         self.assertEqual(sum(d["minutos"] for d in plan["dias"]), 60)
         self.assertTrue(all(d["minutos"] % 15 == 0 for d in plan["dias"]))
 
-    def test_empate_prioriza_mas_preguntas_evaluadas_y_mejor_al_final(self):
+    def test_empate_prioriza_mas_preguntas_evaluadas_y_solo_refuerza_las_debiles(self):
         plan = armar_plan(FILAS, 6)
         self.assertEqual([a["asignatura"] for a in plan["asignaturas_debiles"]], ["Física", "Química"])
-        self.assertEqual(plan["dias"][-1]["asignatura"], "Inglés")
+        self.assertEqual(plan["dias"][-1]["asignatura"], "Biología")
+        self.assertNotIn("Inglés", [d["asignatura"] for d in plan["dias"]])
         self.assertEqual(plan["dias"][0]["dia"], "Lunes")
 
     def test_ocho_horas_da_duraciones_redondas(self):
