@@ -2,7 +2,7 @@
 
 namespace App\Livewire\Docente;
 
-use App\Services\Docente\AsistenteDocenteService;
+use App\Services\Agente\AgentePythonClient;
 use App\Services\Docente\PanelCalificacionesData;
 use App\Services\Docente\ResultadosSeccionService;
 use Illuminate\Http\Client\ConnectionException;
@@ -52,10 +52,20 @@ class PanelDocente extends Component
 
         try {
             $claveConversacion = 'asistente_docente.historial.'.$docente->id;
+            $claveSesion = 'asistente_docente.sesion.'.$docente->id;
+            $sesion = session()->get($claveSesion);
+            if (! is_string($sesion) || $sesion === '') {
+                $sesion = (string) \Illuminate\Support\Str::uuid();
+                session()->put($claveSesion, $sesion);
+            }
             $historial = session()->get($claveConversacion, []);
             $pregunta = trim($this->pregunta);
-            $this->respuesta = app(AsistenteDocenteService::class)
-                ->consultarParaDocente($pregunta, $docente, $historial);
+            $this->respuesta = app(AgentePythonClient::class)->responder(
+                $pregunta,
+                'docente',
+                (int) $docente->id,
+                $sesion,
+            );
 
             $historial[] = ['role' => 'user', 'text' => $pregunta];
             $historial[] = ['role' => 'model', 'text' => $this->respuesta];
@@ -84,6 +94,7 @@ class PanelDocente extends Component
         abort_unless($docente && $docente->rol === 'docente' && $docente->activo, 403);
 
         session()->forget('asistente_docente.historial.'.$docente->id);
+        session()->put('asistente_docente.sesion.'.$docente->id, (string) \Illuminate\Support\Str::uuid());
         $this->mensajes = [];
         $this->pregunta = '';
         $this->respuesta = null;

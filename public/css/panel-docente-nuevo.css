@@ -268,6 +268,21 @@ body:has(.cni-notas){background:#eef6fd}
 @keyframes cni-ai-question-float{0%,100%{transform:translateY(2px) rotate(-9deg) scale(.88);opacity:.72}50%{transform:translateY(-3px) rotate(9deg) scale(1.08);opacity:1}}
 @media(prefers-reduced-motion:reduce){.cni-ai-question-mark,.cni-ai-typing-dots>span{animation:none}}
 
+/* Dictado por voz: la transcripción siempre se revisa antes de enviarla. */
+.cni-ai-composer-actions{grid-column:2;grid-row:1;display:flex;align-items:center;gap:7px}
+.cni-ai-composer-actions>button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:42px;padding:0 12px;border:1px solid #c8d7e8;border-radius:12px;background:#f5f9fe;color:#31577e;font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+.cni-ai-composer-actions>button[data-davis-submit]{border:1px solid #d9ad55;background:linear-gradient(135deg,#b9821d,#94620c);color:#fff;box-shadow:0 5px 14px #8f620d35}
+.cni-ai-composer-actions>button[data-davis-mic] svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.cni-ai-composer-actions>button[data-davis-mic][aria-pressed="true"]{border-color:#bd4242;background:#fff1f1;color:#a42b2b;animation:cni-ai-mic-pulse 1.2s ease-in-out infinite}
+.cni-ai-composer-actions>button:disabled{opacity:.55;cursor:wait}
+.cni-ai-composer-actions>button:focus-visible{outline:3px solid #e8c46d;outline-offset:3px}
+.cni-ai-mic-status,.cni-ai-mic-note{grid-column:1/-1;margin:0;color:#647b94;font-size:10px;line-height:1.45}
+.cni-ai-mic-status:empty{display:none}
+.cni-ai-mic-note{color:#8392a4}
+@keyframes cni-ai-mic-pulse{0%,100%{box-shadow:0 0 0 0 #bd424230}50%{box-shadow:0 0 0 5px #bd424210}}
+@media(prefers-reduced-motion:reduce){.cni-ai-composer-actions>button[data-davis-mic][aria-pressed="true"]{animation:none}}
+@media(max-width:420px){.cni-ai-composer-actions{gap:5px}.cni-ai-composer-actions>button{padding:0 9px}.cni-ai-composer-actions>button span{font-size:11px}}
+
 /* Botones ＋ y × del encabezado: iconos SVG centrados ópticamente en el botón. */
 .cni-ai-drawer-actions button{padding:0;font-size:0;line-height:0}
 .cni-ai-drawer-actions button svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
