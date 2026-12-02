@@ -6,6 +6,7 @@ use App\Livewire\Docente\CalificacionesSalon;
 use App\Livewire\Docente\PanelDocente;
 use App\Models\Seccion;
 use App\Models\Usuario;
+use App\Services\Docente\ResultadosSeccionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -18,7 +19,9 @@ class SeccionesDocenteTest extends TestCase
     use RefreshDatabase;
 
     private array $docentes = [];
+
     private array $alumnos = [];
+
     private array $intentos = [];
 
     protected function setUp(): void
@@ -93,29 +96,25 @@ class SeccionesDocenteTest extends TestCase
             ->assertSee('10.000');
     }
 
-    public function test_api_lista_solo_resultados_de_la_seccion_de_cada_docente(): void
+    public function test_servicio_y_vista_listan_solo_resultados_de_la_seccion_del_docente(): void
     {
-        foreach (['A', 'B', 'C', 'D'] as $letra) {
-            $this->actingAs($this->docentes[$letra], 'web')
-                ->getJson('/api/resultados')
-                ->assertOk()
-                ->assertJsonCount(1, 'data.data')
-                ->assertJsonPath('data.data.0.usuario_id', $this->alumnos[$letra]->id);
-        }
+        $servicio = app(ResultadosSeccionService::class);
+        $resultados = $servicio->resultados($this->docentes['A']);
+        $this->assertCount(1, $resultados);
+        $this->assertSame($this->intentos['A'], $resultados->first()->intento_id);
+        $vista = $this->actingAs($this->docentes['A'], 'web')->get(route('docente.calificaciones'))->assertOk();
+        $vista->assertSee(strtoupper('alumno_a'))->assertDontSee(strtoupper('alumno_b'));
     }
 
-    public function test_api_bloquea_consulta_y_calificacion_de_otra_seccion(): void
+    public function test_servicio_no_incluye_intentos_de_otra_seccion(): void
     {
-        $this->actingAs($this->docentes['A'], 'web')
-            ->getJson('/api/resultados/'.$this->intentos['B'])->assertForbidden();
-
-        $this->postJson('/api/resultados/calificar', [
-            'intento_id' => $this->intentos['B'],
-        ])->assertForbidden();
-
-        $this->getJson('/api/resultados/'.$this->intentos['A'])
-            ->assertOk()
-            ->assertJsonPath('data.usuario_id', $this->alumnos['A']->id);
+        $servicio = app(ResultadosSeccionService::class);
+        $desdeA = $servicio->resultados($this->docentes['A'])->pluck('intento_id')->all();
+        $desdeB = $servicio->resultados($this->docentes['B'])->pluck('intento_id')->all();
+        $this->assertContains($this->intentos['A'], $desdeA);
+        $this->assertNotContains($this->intentos['B'], $desdeA);
+        $this->assertContains($this->intentos['B'], $desdeB);
+        $this->assertNotContains($this->intentos['A'], $desdeB);
     }
 
     public function test_docente_sin_seccion_no_accede_a_resultados_de_otros(): void
@@ -126,9 +125,9 @@ class SeccionesDocenteTest extends TestCase
             ->assertSee('no tiene una sección activa')
             ->assertDontSee('ALUMNO_A');
 
-        $this->actingAs($sinSeccion, 'web')
-            ->getJson('/api/resultados')->assertForbidden();
-        $this->getJson('/api/resultados/'.$this->intentos['A'])->assertForbidden();
+        $this->assertFalse(app(ResultadosSeccionService::class)->tieneSeccionActiva($sinSeccion));
+        $this->actingAs($sinSeccion, 'web')->get(route('docente.calificaciones'))
+            ->assertOk()->assertDontSee('ALUMNO_A');
     }
 
     public function test_seccion_inactiva_impide_ver_alumnos_y_resultados(): void
@@ -139,8 +138,9 @@ class SeccionesDocenteTest extends TestCase
             ->test(CalificacionesSalon::class)
             ->assertDontSee('ALUMNO_A');
 
-        $this->actingAs($this->docentes['A'], 'web')
-            ->getJson('/api/resultados')->assertForbidden();
+        $this->assertFalse(app(ResultadosSeccionService::class)->tieneSeccionActiva($this->docentes['A']));
+        $this->actingAs($this->docentes['A'], 'web')->get(route('docente.calificaciones'))
+            ->assertOk()->assertDontSee('ALUMNO_A');
     }
 
     public function test_estudiante_no_puede_abrir_el_panel_docente(): void
@@ -162,70 +162,58 @@ class SeccionesDocenteTest extends TestCase
         }
     }
 
-    public function test_administrador_conserva_acceso_global_a_resultados(): void
+    public function test_administrador_conserva_acceso_a_su_panel(): void
     {
         $admin = $this->usuario('admin_prueba', 'admin', null);
 
-        $this->actingAs($admin, 'web')->getJson('/api/resultados')
-            ->assertOk()->assertJsonCount(4, 'data.data');
+        $this->actingAs($admin, 'web')->get('/administracion/alumnos')->assertOk();
     }
 
-    public function test_asistente_consulta_gemini_y_conserva_contexto_entre_preguntas(): void
+    public function test_asistente_docente_usa_agente_compartido_y_conserva_sesion(): void
     {
-        Http::fake([
-            'generativelanguage.googleapis.com/*' => Http::response([
-                'candidates' => [[
-                    'content' => ['parts' => [['text' => 'Prueba una actividad guiada en grupos pequeños.']]],
-                ]],
-            ]),
-        ]);
-        config([
-            'services.gemini.key' => 'test-key',
-            'services.gemini.model' => 'gemini-3.8-flash',
-            'services.gemini.url' => 'https://generativelanguage.googleapis.com/v1beta',
-        ]);
+        Http::fake(['agente.test/*' => Http::sequence()
+            ->push(['respuesta' => 'Los resultados disponibles muestran datos agregados.'], 200)
+            ->push(['respuesta' => 'Sugerencia pedagógica: usa una actividad guiada.'], 200)]);
+        config(['asistente.url' => 'http://agente.test/chat', 'asistente.token' => 'test-token']);
 
+        // El botón lanzador dice "Asistente IA" (commit c7779ca rediseñó el drawer de Davis).
         $this->actingAs($this->docentes['A'], 'web')->get('/docente')
-            ->assertOk()->assertSee('Asistente IA del docente');
+            ->assertOk()->assertSee('Davis');
 
         $componente = Livewire::actingAs($this->docentes['A'], 'web')
             ->test(PanelDocente::class)
+            ->call('abrirAsistente')
             ->set('pregunta', '¿Cómo refuerzo comprensión lectora?')
             ->call('enviarPregunta')
-            ->assertSee('Prueba una actividad guiada en grupos pequeños.')
+            ->assertSee('Los resultados disponibles muestran datos agregados.')
             ->assertSet('pregunta', '');
 
         $componente->set('pregunta', '¿Puedes darme un ejemplo?')
             ->call('enviarPregunta')
-            ->assertSee('Prueba una actividad guiada en grupos pequeños.');
+            ->assertSee('Sugerencia pedagógica: usa una actividad guiada.');
 
         Http::assertSentCount(2);
-        Http::assertSent(fn ($request) => str_contains($request->url(), '/models/gemini-3.8-flash:generateContent')
-            && str_contains($request['contents'][0]['parts'][0]['text'], '¿Cómo refuerzo comprensión lectora?')
-            && str_contains($request['contents'][0]['parts'][0]['text'], 'resultados_por_area'));
-        Http::assertSent(fn ($request) => count($request['contents']) === 3
-            && $request['contents'][0]['role'] === 'user'
-            && $request['contents'][1]['role'] === 'model'
-            && $request['contents'][2]['role'] === 'user');
+        Http::assertSent(fn ($request) => $request['rol'] === 'docente'
+            && (int) $request['usuario_id'] === $this->docentes['A']->id
+            && $request['mensaje'] === '¿Cómo refuerzo comprensión lectora?'
+            && $request->hasHeader('X-Agente-Token', 'test-token'));
+        $sesiones = Http::recorded()->map(fn ($registro) => $registro[0]['sesion'])->unique();
+        $this->assertCount(1, $sesiones);
     }
 
     public function test_asistente_muestra_error_de_conexion_y_permite_nueva_conversacion(): void
     {
-        Http::fake([
-            'generativelanguage.googleapis.com/*' => Http::failedConnection(),
-        ]);
-        config([
-            'services.gemini.key' => 'test-key',
-            'services.gemini.model' => 'gemini-3.8-flash',
-            'services.gemini.url' => 'https://generativelanguage.googleapis.com/v1beta',
-        ]);
+        Http::fake(['agente.test/*' => Http::failedConnection()]);
+        config(['asistente.url' => 'http://agente.test/chat', 'asistente.token' => 'test-token']);
         RateLimiter::clear('asistente-docente:' . $this->docentes['A']->id);
 
+        // El error solo se renderiza cuando el drawer está abierto (commit c7779ca).
         Livewire::actingAs($this->docentes['A'], 'web')
             ->test(PanelDocente::class)
+            ->call('abrirAsistente')
             ->set('pregunta', 'Dame una estrategia de aprendizaje.')
             ->call('enviarPregunta')
-            ->assertSee('No se pudo conectar con Gemini.')
+            ->assertSee('No se pudo conectar con Gemini. Revisa tu conexión e inténtalo nuevamente.')
             ->call('nuevaConversacion')
             ->assertSet('mensajes', [])
             ->assertHasNoErrors();

@@ -14,7 +14,7 @@
     <p class="derecho-aviso" role="note">
         <x-alumno.icono nombre="candado" :tamano="16" />
         La práctica libre por tema estará disponible pronto. Mientras tanto, practica con los
-        <a href="{{ route('alumno.intentos') }}">simulacros abiertos</a>.
+        <a href="{{ route('alumno.panel') }}">tu panel</a>.
     </p>
 
     @forelse ($areas as $area)

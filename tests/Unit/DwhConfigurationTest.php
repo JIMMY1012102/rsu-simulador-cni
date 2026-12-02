@@ -1,11 +1,11 @@
 <?php
 
-namespace Tests\\Unit;
+namespace Tests\Unit;
 
-use App\\Services\\Dwh\\DwhConfiguration;
-use Illuminate\\Support\\Facades\\DB;
+use App\Services\Dwh\DwhConfiguration;
+use Illuminate\Support\Facades\DB;
 use Mockery;
-use Tests\\TestCase;
+use Tests\TestCase;
 
 class DwhConfigurationTest extends TestCase
 {

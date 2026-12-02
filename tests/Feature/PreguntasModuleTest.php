@@ -6,20 +6,6 @@ use Tests\TestCase;
 
 class PreguntasModuleTest extends TestCase
 {
-    public function test_el_archivo_de_rutas_existe(): void
-    {
-        $this->assertFileExists(
-            base_path('routes/modules/preguntas.php')
-        );
-    }
-
-    public function test_el_controlador_existe(): void
-    {
-        $this->assertTrue(
-            class_exists(\App\Http\Controllers\Api\PreguntaController::class)
-        );
-    }
-
     public function test_el_servicio_existe(): void
     {
         $this->assertTrue(

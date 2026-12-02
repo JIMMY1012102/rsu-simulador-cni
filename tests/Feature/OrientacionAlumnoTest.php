@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\Usuario;
 use Database\Seeders\AreaPostulacionSeeder;
 use Database\Seeders\CarreraSeeder;
-use Database\Seeders\ExamenDemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -49,12 +48,12 @@ class OrientacionAlumnoTest extends TestCase
         $this->get(route('alumno.elegir-area'))->assertOk()
             ->assertSee('Ingenierías')->assertSee('Ciencias Básicas')
             ->assertSee('Humanidades y Ciencias Jurídicas y Sociales')
-            ->assertSee('name="carrera_id"')->assertSee('Elige una carrera');
+            ->assertSee('name="carrera_id"', false)->assertSee('Elige una carrera');
         $this->get(route('alumno.panel'))->assertRedirect(route('alumno.elegir-area'));
         $this->get('/panel')->assertRedirect(route('alumno.panel'));
     }
 
-    public function test_seleccion_de_area_abre_panel_y_guarda_carrera_del_mismo_grupo(): void
+    public function test_seleccion_de_area_abre_panel(): void
     {
         $alumno = $this->alumno('nuevo');
         $this->actingAs($alumno, 'web');
@@ -68,7 +67,7 @@ class OrientacionAlumnoTest extends TestCase
             'carrera_id' => $this->carrera('Ingeniería de Sistemas'),
         ])->assertRedirect(route('alumno.panel'));
         $this->get(route('alumno.panel'))->assertOk()
-            ->assertSee('Ingenierías')->assertSee('Ingeniería de Sistemas')
+            ->assertSee('Ingenierías')->assertSee('Dar examen')
             ->assertDontSee('Medicina Humana');
         $this->assertDatabaseHas('usuarios', [
             'id' => $alumno->id,
@@ -102,40 +101,25 @@ class OrientacionAlumnoTest extends TestCase
             ->assertSessionHasErrors('area_id');
     }
 
-    public function test_area_y_carrera_persisten_entre_sesiones_y_no_pueden_reemplazarse(): void
+    public function test_area_persiste_entre_sesiones_y_no_puede_reemplazarse(): void
     {
-        $this->alumno('persistente', $this->carrera('Derecho'));
+        $alumno = $this->alumno('persistente');
+        DB::table('usuarios')->where('id', $alumno->id)->update(['area_postulacion_id' => $this->area('C')]);
         $this->post('/login', ['usuario' => 'persistente', 'password' => 'ClaveCNI2026!'])
             ->assertRedirect(route('alumno.panel'));
-        $this->get(route('alumno.panel'))->assertOk()->assertSee('Derecho')->assertSee('panel-alumno.css');
+        $this->get(route('alumno.panel'))->assertOk()->assertSee('panel-alumno.css');
         $this->get(route('alumno.inicio'))->assertRedirect(route('alumno.panel'));
         $this->post(route('alumno.area.guardar'), ['area_id' => $this->area('C')])->assertForbidden();
-        $this->post(route('alumno.carrera.guardar'), ['carrera_id' => $this->carrera('Ingeniería de Sistemas')])
-            ->assertForbidden();
+        $this->assertDatabaseHas('usuarios', ['id' => $alumno->id, 'area_postulacion_id' => $this->area('C')]);
         $this->post('/logout')->assertRedirect('/login');
         $this->post('/login', ['usuario' => 'persistente', 'password' => 'ClaveCNI2026!'])
             ->assertRedirect(route('alumno.panel'));
     }
 
-    public function test_solo_muestra_examenes_de_su_area_y_backend_rechaza_otras_areas(): void
-    {
-        $this->seed(ExamenDemoSeeder::class);
-        $simulacro = DB::table('simulacros')->where('nombre', ExamenDemoSeeder::SIMULACRO)->value('id');
-        DB::table('area_postulacion_simulacro')->insert([
-            'area_postulacion_id' => $this->area('C'),
-            'simulacro_id' => $simulacro, 'created_at' => now(), 'updated_at' => now(),
-        ]);
-        $this->actingAs($this->alumno('ingeniera', $this->carrera('Ingeniería de Sistemas')), 'web')
-            ->get(route('alumno.panel'))->assertSee(ExamenDemoSeeder::SIMULACRO);
-        $this->actingAs($this->alumno('abogada', $this->carrera('Derecho')), 'web')
-            ->get(route('alumno.intentos'))->assertDontSee(ExamenDemoSeeder::SIMULACRO);
-        $this->post(route('examen.iniciar', $simulacro))->assertSessionHasErrors('carrera_id');
-    }
-
     public function test_un_alumno_no_ve_resultados_ajenos(): void
     {
-        $dueno = $this->alumno('dueno', $this->carrera('Derecho'));
-        $otro = $this->alumno('otro', $this->carrera('Ingeniería de Sistemas'));
+        $dueno = $this->alumno('dueno');
+        $otro = $this->alumno('otro');
         $id = DB::table('intentos')->insertGetId([
             'usuario_id' => $dueno->id, 'tipo' => 'practica',
             'fecha_inicio' => now(), 'estado' => 'en_curso', 'total_preguntas' => 0,
@@ -148,17 +132,11 @@ class OrientacionAlumnoTest extends TestCase
         $this->actingAs($docente, 'web')->get(route('alumno.panel'))->assertForbidden();
     }
 
-    public function test_url_del_examen_no_permite_saltarse_la_eleccion_de_carrera(): void
+    public function test_url_del_examen_no_permite_saltarse_la_eleccion_de_area(): void
     {
-        $this->seed(ExamenDemoSeeder::class);
-        $alumno = $this->alumno('sin_carrera');
-        $simulacroId = DB::table('simulacros')->where('nombre', ExamenDemoSeeder::SIMULACRO)->value('id');
-        // API histórica admite pruebas genéricas, pero su interfaz web exige la elección previa.
-        $intento = app(\App\Services\IntentoService::class)
-            ->iniciar($alumno->id, ['tipo' => 'simulacro', 'simulacro_id' => $simulacroId]);
-        $this->actingAs($alumno, 'web')->get(route('examen', $intento->id))
+        $alumno = $this->alumno('sin_area');
+        $this->actingAs($alumno, 'web')->post(route('examen.independiente'))
             ->assertRedirect(route('alumno.elegir-area'));
-        $this->post(route('examen.iniciar', $simulacroId))->assertForbidden();
     }
 
     public function test_elegir_area_una_vez_muestra_panel_y_recuerda_area_y_carrera(): void
@@ -179,44 +157,31 @@ class OrientacionAlumnoTest extends TestCase
             'carrera_id' => $this->carrera('Ingeniería de Sistemas'),
         ]);
         $this->get(route('alumno.panel'))->assertOk()->assertSee('Ingenierías')
-            ->assertSee('Dar examen simulador')->assertSee('Exámenes de tu área');
+            ->assertSee('Dar examen');
         $this->get(route('alumno.elegir-area'))->assertRedirect(route('alumno.panel'));
         $this->post('/logout')->assertRedirect('/login');
 
         $this->post('/login', ['usuario' => 'primer_ingreso', 'password' => 'ClaveCNI2026!'])
             ->assertRedirect(route('alumno.panel'));
         $this->get(route('alumno.panel'))->assertOk()->assertSee('Ingenierías')
-            ->assertSee('Dar examen simulador');
+            ->assertSee('Dar examen');
         $this->post(route('alumno.area.guardar'), ['area_id' => $this->area('E')])->assertForbidden();
     }
 
-    public function test_alumno_sin_carrera_rinde_simulacro_exclusivo_de_su_area(): void
+    public function test_alumno_sin_carrera_debe_elegir_area_y_carrera_antes_de_iniciar_examen(): void
     {
-        $this->seed(ExamenDemoSeeder::class);
-        $simulacro = DB::table('simulacros')->where('nombre', ExamenDemoSeeder::SIMULACRO)->value('id');
-        DB::table('area_postulacion_simulacro')->insert([
-            'area_postulacion_id' => $this->area('C'), 'simulacro_id' => $simulacro,
-            'created_at' => now(), 'updated_at' => now(),
-        ]);
-        $alumnoSinCarrera = $this->alumno('sistemas');
-        DB::table('usuarios')->where('id', $alumnoSinCarrera->id)
-            ->update(['area_postulacion_id' => $this->area('C')]);
-        $this->actingAs($alumnoSinCarrera, 'web');
-        $this->get(route('alumno.panel'))->assertOk()->assertSee(ExamenDemoSeeder::SIMULACRO)
-            ->assertSee('Iniciar examen');
-        $respuesta = $this->post(route('examen.iniciar', $simulacro));
-        $intento = DB::table('intentos')->where('usuario_id', auth('web')->id())->first();
-        $this->assertNotNull($intento);
-        $respuesta->assertRedirect(route('examen', $intento->id));
-        $this->assertNull($intento->carrera_id);
-        $this->get(route('examen', $intento->id))->assertOk()->assertSee('Simulador de examen');
+        $alumno = $this->alumno('sistemas');
 
-        $otra = $this->alumno('humanidades');
-        DB::table('usuarios')->where('id', $otra->id)
-            ->update(['area_postulacion_id' => $this->area('E')]);
-        $this->actingAs($otra, 'web');
-        $this->get(route('alumno.intentos'))->assertDontSee(ExamenDemoSeeder::SIMULACRO);
-        $this->post(route('examen.iniciar', $simulacro))->assertSessionHasErrors('carrera_id');
+        $this->actingAs($alumno, 'web')
+            ->post(route('examen.independiente'))
+            ->assertRedirect(route('alumno.elegir-area'));
+
+        $this->assertDatabaseHas('usuarios', [
+            'id' => $alumno->id,
+            'area_postulacion_id' => null,
+            'carrera_id' => null,
+        ]);
+        $this->assertDatabaseCount('intentos', 0);
     }
 
     public function test_seeder_no_reasigna_codigos_legados_sin_migracion(): void

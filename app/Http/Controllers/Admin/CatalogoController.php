@@ -22,7 +22,6 @@ class CatalogoController extends Controller
                 ->select('t.nombre', 'a.nombre as asignatura')->orderBy('a.nombre')->orderBy('t.nombre')->get(),
             'totales' => [
                 'preguntas' => DB::table('preguntas')->where('activo', true)->count(),
-                'simulacros' => DB::table('simulacros')->count(),
             ],
         ]);
     }
