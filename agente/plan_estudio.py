@@ -6,9 +6,8 @@ ACTIVIDADES_REFUERZO = [
     "resolver 10 preguntas del banco",
     "revisar tus errores del último examen",
 ]
-ACTIVIDAD_MANTENER = "resolver 10 preguntas del banco para mantener tu nivel"
 PESOS = (5, 3, 2)          # 50 %, 30 % y 20 % del tiempo
-DIAS_POR_PUESTO = (3, 2, 1)  # días para la más débil, la segunda y la mejor
+DIAS_POR_PUESTO = (3, 2, 1)  # días para la más débil, la segunda y la tercera
 
 
 def formato_duracion(minutos: int) -> str:
@@ -33,7 +32,7 @@ def repartir(total: int, pesos) -> list[int]:
 
 
 def armar_plan(rendimiento: list[dict], horas_semanales: float = 6) -> dict:
-    """Elige 2 asignaturas débiles y la mejor, y reparte las horas en bloques redondos."""
+    """Elige las 3 asignaturas más débiles y reparte las horas en bloques redondos."""
     horas = min(max(float(horas_semanales or 6), 1), 40)
     filas = [f for f in rendimiento if f.get("asignatura") and f.get("promedio_porcentaje") is not None]
     if not filas:
@@ -47,10 +46,7 @@ def armar_plan(rendimiento: list[dict], horas_semanales: float = 6) -> dict:
 
     # Empates: primero la asignatura con más preguntas evaluadas (más evidencia).
     debiles = sorted(filas, key=lambda f: (pct(f), -evaluadas(f), f["asignatura"]))
-    elegidas = debiles[:2]
-    mejor = max(filas, key=lambda f: (pct(f), evaluadas(f), f["asignatura"]))
-    if mejor not in elegidas:
-        elegidas.append(mejor)
+    elegidas = debiles[:3]
 
     unidad = 30 if horas * 60 >= 180 else 15
     total_unidades = max(1, round(horas * 60 / unidad))
@@ -59,8 +55,7 @@ def armar_plan(rendimiento: list[dict], horas_semanales: float = 6) -> dict:
     unidades = repartir(total_unidades, pesos)
 
     dias, indice_dia = [], 0
-    for puesto, (fila, u, nd) in enumerate(zip(elegidas, unidades, dias_por)):
-        es_mejor = len(elegidas) == 3 and puesto == 2
+    for fila, u, nd in zip(elegidas, unidades, dias_por):
         for k, ud in enumerate(repartir(u, [1] * nd)):
             if ud:
                 dias.append({
@@ -68,7 +63,7 @@ def armar_plan(rendimiento: list[dict], horas_semanales: float = 6) -> dict:
                     "asignatura": fila["asignatura"],
                     "duracion": formato_duracion(ud * unidad),
                     "minutos": ud * unidad,
-                    "actividad": ACTIVIDAD_MANTENER if es_mejor else ACTIVIDADES_REFUERZO[k % 3],
+                    "actividad": ACTIVIDADES_REFUERZO[k % 3],
                 })
             indice_dia += 1
 
