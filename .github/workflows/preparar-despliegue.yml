@@ -1,0 +1,55 @@
+# Prepara el proyecto en GitHub (Composer incluido) para que el servidor solo lo descargue.
+# No se conecta al servidor ni usa claves. El boton "Desplegar" del panel baja el resultado.
+name: Preparar despliegue
+
+on:
+  push:
+    branches: ["OFICIAL#1", "DataWarehouse"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: preparar-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preparar:
+    runs-on: ubuntu-latest
+    env:
+      RAMA: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mbstring, dom, pdo_mysql, gd
+          coverage: none
+      - run: composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader
+      - name: Comprobar que Laravel arranca
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          php artisan --version
+          php artisan view:cache
+          rm .env
+      - name: Empaquetar
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/salida
+          tar -czf /tmp/salida/app.tar.gz --exclude=./.git --exclude=./.github --exclude=./.env \
+            --exclude=./storage --exclude=./bootstrap/cache --exclude=./node_modules --exclude=./public/storage .
+          jq -n --arg commit "$GITHUB_SHA" --arg rama "$RAMA" \
+            --arg mensaje "$(git log -1 --format=%s)" --arg fecha "$(date -u +%FT%TZ)" \
+            --arg php "8.3" --arg sha256 "$(sha256sum /tmp/salida/app.tar.gz | cut -d' ' -f1)" \
+            '{commit:$commit,rama:$rama,mensaje:$mensaje,fecha:$fecha,php:$php,sha256:$sha256}' > /tmp/salida/version.json
+      - name: Publicar para el panel
+        run: |
+          set -euo pipefail
+          ETIQUETA="panel-$(printf '%s' "$RAMA" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+|-+$//g')"
+          gh release view "$ETIQUETA" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$ETIQUETA" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+              --title "Paquete para el panel: $RAMA" --notes "Se actualiza solo. Lo usa el boton Desplegar."
+          gh release upload "$ETIQUETA" /tmp/salida/app.tar.gz /tmp/salida/version.json -R "$GITHUB_REPOSITORY" --clobber
